@@ -219,8 +219,7 @@ cd $env:USERPROFILE\Desktop
 
 6 - Clone o repositório.
 
-```sh
-git clone https://github.com/guiireal/takeshi-bot.git
+```sh Git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
 7 - Entre na pasta clonada.
@@ -327,7 +326,7 @@ npm install pm2 -g
 10 - Clone o repositório do bot onde você desejar.
 
 ```sh
-git clone https://github.com/guiireal/takeshi-bot.git
+git clone git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
 11 - Entre na pasta clonada.
