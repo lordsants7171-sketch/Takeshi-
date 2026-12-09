@@ -11,6 +11,10 @@ export const CATS = {
       ["ser-adm", "Virar admin do grupo"], ["ser-membro", "Voltar a ser membro"], ["donobot", "Adicionar dono do bot"],
       ["list-donobot", "Ver os donos do bot"], ["rmv-donobot", "Remover dono do bot"],
     ] },
+    midia: { nome: "🎞️ Menu e grupos", itens: [
+      ["set-gif-menubot", "Definir o GIF do menu"], ["set-audio-menubot", "Definir o áudio do menu"], ["rmv-set-audio-menubot", "Remover o áudio do menu"],
+      ["entrargp", "Bot entrar em um grupo (link)"], ["sairgp", "Bot sair do grupo", "x"],
+    ] },
   } },
   rpg: { nome: "RPG", emoji: "🧝", subs: {
     conta: { nome: "👤 Conta", itens: [
