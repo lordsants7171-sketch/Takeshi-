@@ -91,7 +91,7 @@ cd ~/storage
 4 - Clone o repositório.
 
 ```sh
-git clone https://github.com/guiireal/takeshi-bot.git
+git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
 5 - Entre na pasta que foi clonada.
