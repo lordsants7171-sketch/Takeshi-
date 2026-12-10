@@ -219,7 +219,7 @@ cd $env:USERPROFILE\Desktop
 
 6 - Clone o repositório.
 
-```sh Git clone https://github.com/lordsants7171-sketch/Takeshi-.git
+``` sh git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
 7 - Entre na pasta clonada.
