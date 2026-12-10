@@ -112,17 +112,25 @@ chmod -R 755 ./*
 npm install
 ```
 
-8 - Execute o bot.
+8 -para manter o termux rodando em segundo plano.
 
 ```sh
-npm start
+termux-wake-lock
 ```
 
-9 - Insira o número de telefone e pressione `enter`.
+9 - caso você não queira que o termux fique rodando em segundo plano.
 
-10 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
+```sh
+termux-wake-unlock
+```
 
-11 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
+10 - Insira o número de telefone e pressione `enter`
+
+11 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
+
+
+12 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
+
 
 Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
 
