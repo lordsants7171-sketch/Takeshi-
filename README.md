@@ -118,21 +118,28 @@ npm install
 termux-wake-lock
 ```
 
-9 - caso você não queira que o termux fique rodando em segundo plano.
+-> caso você não queira que o termux fique rodando em segundo plano.
 
 ```sh
 termux-wake-unlock
+```
+
+`Obeservação:`
+combinando o comando termux-wake-lock com a desativação da otimização de bateria do Android você impede que o sistema feche o aplicativo ou encerre seus scripts (como bots) em segundo plano.
+O Android tem mecanismos agressivos para matar processos ociosos e economizar energia. 
+
+9 - executar o bot.
+```sh
+npm start
 ```
 
 10 - Insira o número de telefone e pressione `enter`
 
 11 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
 
-
 12 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
 
-
-Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
+ -> Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
 
 ```js
 // Prefixo padrão dos comandos.
