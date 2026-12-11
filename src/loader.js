@@ -1,3 +1,4 @@
+
 /**
  * Este script é responsável
  * por carregar os eventos
@@ -6,11 +7,13 @@
  *
  * @author Dev Gui
  */
+
 import {
   isJidBroadcast,
   isJidNewsletter,
   isJidStatusBroadcast,
 } from "baileys";
+
 import { customMiddleware } from "./middlewares/customMiddleware.js";
 import { onCall } from "./middlewares/onCall.js";
 import { onGroupParticipantsUpdate } from "./middlewares/onGroupParticipantsUpdate.js";
@@ -19,6 +22,7 @@ import { badMacHandler } from "./utils/badMacHandler.js";
 import { errorLog, infoLog } from "./utils/logger.js";
 import { rememberAudioSticker } from "./utils/audioSticker.js";
 import { resolveStealthRetry } from "./utils/stealthRetry.js";
+
 import {
   attachViewOncePending,
   hasMediaLocation,
@@ -31,12 +35,19 @@ function captureViewOnce(socket, event) {
   const found = viewOnceFromEvent(event);
 
   if (!found) {
-    // A Baileys só marca key.isViewOnce e não entrega o corpo. O celular
-    // ainda tem a mídia: pede o reenvio para o cache do revelar.
-    if (event.key?.isViewOnce && typeof socket?.requestPlaceholderResend === "function") {
-      socket.requestPlaceholderResend(event.key, { key: event.key }).catch((error) => {
-        errorLog(`[VISU-UNICA] pedido de reenvio falhou: ${error.message}`);
-      });
+    // A Baileys pode marcar a mensagem como visualização única
+    // sem entregar o conteúdo da mídia.
+    if (
+      event.key?.isViewOnce &&
+      typeof socket?.requestPlaceholderResend === "function"
+    ) {
+      socket
+        .requestPlaceholderResend(event.key, { key: event.key })
+        .catch((error) => {
+          errorLog(
+            `[VISU-UNICA] pedido de reenvio falhou: ${error.message}`,
+          );
+        });
     }
 
     return;
@@ -51,8 +62,13 @@ function captureViewOnce(socket, event) {
     content,
     messageKey: event.key,
   });
+
   infoLog(
-    `[VISU-UNICA] recebida tipo=${type} mediaKey=${content.mediaKey ? "sim" : "nao"} directPath=${content.directPath ? "sim" : "nao"} url=${content.url ? "sim" : "nao"} chat=${event.key?.remoteJid}`,
+    `[VISU-UNICA] recebida tipo=${type} mediaKey=${
+      content.mediaKey ? "sim" : "nao"
+    } directPath=${content.directPath ? "sim" : "nao"} url=${
+      content.url ? "sim" : "nao"
+    } chat=${event.key?.remoteJid}`,
   );
 
   if (
@@ -65,14 +81,21 @@ function captureViewOnce(socket, event) {
   }
 
   const pending = socket
-    .updateMediaMessage({ key: event.key, message: event.message })
+    .updateMediaMessage({
+      key: event.key,
+      message: event.message,
+    })
     .then(() => {
       infoLog(
-        `[VISU-UNICA] mídia recuperada tipo=${type} directPath=${content.directPath ? "sim" : "nao"}`,
+        `[VISU-UNICA] mídia recuperada tipo=${type} directPath=${
+          content.directPath ? "sim" : "nao"
+        }`,
       );
     })
     .catch((error) => {
-      errorLog(`[VISU-UNICA] não consegui recuperar a mídia: ${error.message}`);
+      errorLog(
+        `[VISU-UNICA] não consegui recuperar a mídia: ${error.message}`,
+      );
     });
 
   attachViewOncePending({
@@ -90,22 +113,28 @@ export function load(socket) {
       if (badMacHandler.handleError(error, eventName)) {
         return;
       }
-      errorLog(`Erro ao processar evento ${eventName}: ${error.message}`);
+
+      errorLog(
+        `Erro ao processar evento ${eventName}: ${error.message}`,
+      );
+
       if (error.stack) {
         errorLog(`Stack trace: ${error.stack}`);
       }
     }
   };
 
+  // Recebe mensagens novas do WhatsApp.
   socket.ev.on("messages.upsert", ({ messages }) => {
     for (const event of messages || []) {
-      // A zapo ignorava a mensagem do próprio bot, status, broadcast e newsletter.
+      // Ignora mensagens enviadas pelo próprio bot.
       if (event.key?.fromMe) {
         continue;
       }
 
       const jid = event.key?.remoteJid ?? "";
 
+      // Ignora status, transmissões e newsletters.
       if (
         isJidBroadcast(jid) ||
         isJidStatusBroadcast(jid) ||
@@ -117,22 +146,43 @@ export function load(socket) {
       const startProcess = Date.now();
 
       resolveStealthRetry(event);
-      captureViewOnce(socket, event);
-      rememberAudioSticker(event.key?.remoteJid, event.key?.id, event.message);
 
+      captureViewOnce(socket, event);
+
+      rememberAudioSticker(
+        event.key?.remoteJid,
+        event.key?.id,
+        event.message,
+      );
+
+      // IMPORTANTE:
+      // onMessage.js espera receber messages, que é um array.
       safeEventHandler(
-        () => onMessage({ socket, event, startProcess }),
+        () =>
+          onMessage({
+            socket,
+            messages: [event],
+            startProcess,
+          }),
         "message",
       );
     }
   });
 
+  // Eventos de chamadas.
   socket.ev.on("call", (calls) => {
-    safeEventHandler(() => onCall({ socket, calls }), "call");
+    safeEventHandler(
+      () => onCall({ socket, calls }),
+      "call",
+    );
   });
 
+  // Eventos de entrada e saída de participantes.
   socket.ev.on("group-participants.update", (event) => {
-    if (event.action !== "add" && event.action !== "remove") {
+    if (
+      event.action !== "add" &&
+      event.action !== "remove"
+    ) {
       return;
     }
 
@@ -159,17 +209,26 @@ export function load(socket) {
     }
   });
 
+  // Tratamento de erros globais.
   process.on("uncaughtException", (error) => {
-    if (badMacHandler.handleError(error, "uncaughtException")) {
+    if (
+      badMacHandler.handleError(error, "uncaughtException")
+    ) {
       return;
     }
+
     errorLog(`Erro não capturado: ${error.message}`);
   });
 
   process.on("unhandledRejection", (reason) => {
-    if (badMacHandler.handleError(reason, "unhandledRejection")) {
+    if (
+      badMacHandler.handleError(reason, "unhandledRejection")
+    ) {
       return;
     }
-    errorLog(`Promessa rejeitada não tratada: ${reason}`);
+
+    errorLog(
+      `Promessa rejeitada não tratada: ${reason}`,
+    );
   });
 }
