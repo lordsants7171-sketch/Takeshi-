@@ -1,3 +1,4 @@
+
 /**
  * Evento chamado quando uma mensagem
  * é enviada para o grupo do WhatsApp
@@ -11,7 +12,6 @@ import { dynamicCommand } from "../utils/dynamicCommand.js";
 import {
   GROUP_PARTICIPANT_ADD,
   GROUP_PARTICIPANT_LEAVE,
-  isAddOrLeave,
   isAtLeastMinutesInPast,
 } from "../utils/index.js";
 import { loadCommonFunctions } from "../utils/loadCommonFunctions.js";
@@ -25,17 +25,27 @@ import { onGroupParticipantsUpdate } from "./onGroupParticipantsUpdate.js";
 import { aplicarSemPrefixo } from "../utils/noprefix.js";
 import { protegerGrupo } from "../utils/guarda.js";
 
+// Eventos de entrada e saída de participantes
+const isAddOrLeave = [
+  GROUP_PARTICIPANT_ADD,
+  GROUP_PARTICIPANT_LEAVE,
+];
+
 export async function onMessagesUpsert({ socket, messages, startProcess }) {
-  for (const m of messages || []) {
-    if (protegerGrupo(socket, m)) m.__bloqueada = true; // segurança: antes de tudo
-    aplicarSemPrefixo(m);
-  }
-  if (!messages.length) {
+  if (!messages?.length) {
     return;
+  }
+
+  for (const m of messages) {
+    if (protegerGrupo(socket, m)) {
+      m.__bloqueada = true;
+    }
+    aplicarSemPrefixo(m);
   }
 
   for (const webMessage of messages) {
     if (webMessage.__bloqueada) continue;
+
     if (DEVELOPER_MODE) {
       infoLog(
         `\n\n⪨========== [ MENSAGEM RECEBIDA ] ==========⪩ \n\n${JSON.stringify(
@@ -53,8 +63,7 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
 
       const timestamp = webMessage.messageTimestamp;
 
-      // Registra o envelope (id -> autor/estado) de TODA mensagem de grupo,
-      // para corroborar marcações de pagamento e impedir forja (banir inocente).
+      // Registra o envelope de toda mensagem de grupo.
       recordMessageEnvelope(webMessage, hasPaymentMessage(webMessage));
 
       if (webMessage?.message) {
@@ -67,10 +76,19 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
 
       if (isAddOrLeave.includes(webMessage.messageStubType)) {
         let action = "";
+
         if (webMessage.messageStubType === GROUP_PARTICIPANT_ADD) {
           action = "add";
-        } else if (webMessage.messageStubType === GROUP_PARTICIPANT_LEAVE) {
+        } else if (
+          webMessage.messageStubType === GROUP_PARTICIPANT_LEAVE
+        ) {
           action = "remove";
+        }
+
+        const participant = webMessage.messageStubParameters?.[0];
+
+        if (!participant) {
+          continue;
         }
 
         await customMiddleware({
@@ -78,12 +96,12 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
           webMessage,
           type: "participant",
           action,
-          data: webMessage.messageStubParameters[0],
+          data: participant,
           commonFunctions: null,
         });
 
         await onGroupParticipantsUpdate({
-          data: webMessage.messageStubParameters[0],
+          data: participant,
           remoteJid: webMessage.key.remoteJid,
           socket,
           action,
@@ -91,6 +109,7 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
 
         return;
       }
+
       if (
         checkIfMemberIsMuted(
           webMessage?.key?.remoteJid,
@@ -107,7 +126,9 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
             participant,
           };
 
-          await socket.sendMessage(remoteJid, { delete: deleteKey });
+          await socket.sendMessage(remoteJid, {
+            delete: deleteKey,
+          });
         } catch (error) {
           errorLog(
             `Erro ao deletar mensagem de membro silenciado, provavelmente eu não sou administrador do grupo! ${error.message}`,
@@ -117,7 +138,10 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
         return;
       }
 
-      const commonFunctions = loadCommonFunctions({ socket, webMessage });
+      const commonFunctions = loadCommonFunctions({
+        socket,
+        webMessage,
+      });
 
       if (!commonFunctions) {
         continue;
@@ -130,7 +154,10 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
         commonFunctions,
       });
 
-      await handleAfkReferences({ webMessage, commonFunctions });
+      await handleAfkReferences({
+        webMessage,
+        commonFunctions,
+      });
 
       await dynamicCommand(commonFunctions, startProcess);
     } catch (error) {
@@ -139,7 +166,9 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
       }
 
       if (badMacHandler.isSessionError(error)) {
-        errorLog(`Erro de sessão ao processar mensagem: ${error.message}`);
+        errorLog(
+          `Erro de sessão ao processar mensagem: ${error.message}`,
+        );
         continue;
       }
 
@@ -151,3 +180,6 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
     }
   }
 }
+
+// Compatibilidade com o import usado em middlewares/index.js
+export { onMessagesUpsert as onMessage };
