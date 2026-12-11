@@ -82,10 +82,10 @@ O `nodejs-lts` do Termux é o Node.js 26.
 termux-setup-storage
 ```
 
-3 - Entre na pasta `~/storage`
+3 - Entre na pasta `cd ~/storage/Takeshi-`
 
 ```sh
-cd ~/storage
+cd ~/storage/Takeshi-
 ```
 
 4 - Clone o repositório.
@@ -94,25 +94,19 @@ cd ~/storage
 git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
-5 - Entre na pasta que foi clonada.
-
-```sh
-cd takeshi-bot
-```
-
-6 - Habilite permissões de leitura e escrita (faça apenas 1x esse passo).
+5 - Habilite permissões de leitura e escrita (faça apenas 1x esse passo).
 
 ```sh
 chmod -R 755 ./*
 ```
 
-7 - Instale as dependências do projeto.
+6 - Instale as dependências do projeto.
 
 ```sh
 npm install
 ```
 
-8 -para manter o termux rodando em segundo plano.
+7 - para manter o termux rodando em segundo plano.
 
 ```sh
 termux-wake-lock
@@ -128,16 +122,16 @@ termux-wake-unlock
 combinando o comando termux-wake-lock com a desativação da otimização de bateria do Android você impede que o sistema feche o aplicativo ou encerre seus scripts (como bots) em segundo plano.
 O Android tem mecanismos agressivos para matar processos ociosos e economizar energia. 
 
-9 - executar o bot.
+8 - executar o bot.
 ```sh
 npm start
 ```
 
-10 - Insira o número de telefone e pressione `enter`
+9 - Insira o número de telefone e pressione `enter`
 
-11 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
+10 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
 
-12 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
+11 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
 
  -> Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
 
@@ -162,7 +156,7 @@ export const BOT_LID = "12345678901234567890@lid";
 export const OWNER_LID = "12345678901234567890@lid";
 ```
 
-13 - Inicie o bot novamente.
+12 - Inicie o bot novamente.
 
 ```sh
 npm start
@@ -241,7 +235,7 @@ git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 7 - Entre na pasta clonada.
 
 ```sh
-cd takeshi-bot
+cd ~/Takeshi-
 ```
 
 8 - Instale as dependências.
@@ -348,7 +342,7 @@ git clone git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 11 - Entre na pasta clonada.
 
 ```sh
-cd takeshi-bot
+cd Takeshi-
 ```
 
 12 - Instale as dependências do projeto.
