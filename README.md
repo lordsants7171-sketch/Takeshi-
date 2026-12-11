@@ -82,7 +82,7 @@ O `nodejs-lts` do Termux é o Node.js 26.
 termux-setup-storage
 ```
 
-3 - Entre na pasta `cd ~/storage`
+3 - Entre na pasta `cd ~/storage`.
 
 ```sh
 cd ~/storage
@@ -94,13 +94,13 @@ cd ~/storage
 git clone https://github.com/lordsants7171-sketch/Takeshi-.git
 ```
 
-5 - saída da pasta cd ~/storage.
+5 - saída da pasta `cd ~/storage`.
 
 ```sh
 cd ~
 ```
 
-6 - entre na pasta do bot.
+6 - entre na pasta do bot `cd ~/storage/Takeshi-`.
 
 ```sh
 cd ~/storage/Takeshi-
