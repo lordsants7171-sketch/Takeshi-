@@ -1,23 +1,23 @@
-
 /**
  * Evento chamado quando uma mensagem
- * é enviada para o grupo do WhatsApp
+ * é enviada para o grupo do WhatsApp.
  *
  * @author Dev Gui
  */
+
+import { WAMessageStubType } from "baileys";
+
 import { DEVELOPER_MODE } from "../config.js";
 import { badMacHandler } from "../utils/badMacHandler.js";
 import { checkIfMemberIsMuted } from "../utils/database.js";
 import { dynamicCommand } from "../utils/dynamicCommand.js";
-import {
-  GROUP_PARTICIPANT_ADD,
-  GROUP_PARTICIPANT_LEAVE,
-  isAtLeastMinutesInPast,
-} from "../utils/index.js";
+import { isAtLeastMinutesInPast } from "../utils/index.js";
 import { loadCommonFunctions } from "../utils/loadCommonFunctions.js";
 import { errorLog, infoLog } from "../utils/logger.js";
+
 import { customMiddleware } from "./customMiddleware.js";
 import { messageHandler } from "./messageHandler.js";
+
 import { recordMessageEnvelope } from "../utils/messageEnvelopeRegistry.js";
 import { hasPaymentMessage } from "../utils/paymentMessage.js";
 import { handleAfkReferences } from "./afkHandler.js";
@@ -25,13 +25,22 @@ import { onGroupParticipantsUpdate } from "./onGroupParticipantsUpdate.js";
 import { aplicarSemPrefixo } from "../utils/noprefix.js";
 import { protegerGrupo } from "../utils/guarda.js";
 
-// Eventos de entrada e saída de participantes
+const GROUP_PARTICIPANT_ADD =
+  WAMessageStubType.GROUP_PARTICIPANT_ADD;
+
+const GROUP_PARTICIPANT_LEAVE =
+  WAMessageStubType.GROUP_PARTICIPANT_LEAVE;
+
 const isAddOrLeave = [
   GROUP_PARTICIPANT_ADD,
   GROUP_PARTICIPANT_LEAVE,
 ];
 
-export async function onMessagesUpsert({ socket, messages, startProcess }) {
+export async function onMessagesUpsert({
+  socket,
+  messages,
+  startProcess,
+}) {
   if (!messages?.length) {
     return;
   }
@@ -40,6 +49,7 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
     if (protegerGrupo(socket, m)) {
       m.__bloqueada = true;
     }
+
     aplicarSemPrefixo(m);
   }
 
@@ -63,8 +73,10 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
 
       const timestamp = webMessage.messageTimestamp;
 
-      // Registra o envelope de toda mensagem de grupo.
-      recordMessageEnvelope(webMessage, hasPaymentMessage(webMessage));
+      recordMessageEnvelope(
+        webMessage,
+        hasPaymentMessage(webMessage),
+      );
 
       if (webMessage?.message) {
         messageHandler(socket, webMessage);
@@ -74,10 +86,14 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
         continue;
       }
 
-      if (isAddOrLeave.includes(webMessage.messageStubType)) {
+      if (
+        isAddOrLeave.includes(webMessage.messageStubType)
+      ) {
         let action = "";
 
-        if (webMessage.messageStubType === GROUP_PARTICIPANT_ADD) {
+        if (
+          webMessage.messageStubType === GROUP_PARTICIPANT_ADD
+        ) {
           action = "add";
         } else if (
           webMessage.messageStubType === GROUP_PARTICIPANT_LEAVE
@@ -85,7 +101,8 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
           action = "remove";
         }
 
-        const participant = webMessage.messageStubParameters?.[0];
+        const participant =
+          webMessage.messageStubParameters?.[0];
 
         if (!participant) {
           continue;
@@ -113,11 +130,18 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
       if (
         checkIfMemberIsMuted(
           webMessage?.key?.remoteJid,
-          webMessage?.key?.participant?.replace(/:[0-9][0-9]|:[0-9]/g, ""),
+          webMessage?.key?.participant?.replace(
+            /:[0-9][0-9]|:[0-9]/g,
+            "",
+          ),
         )
       ) {
         try {
-          const { id, remoteJid, participant } = webMessage.key;
+          const {
+            id,
+            remoteJid,
+            participant,
+          } = webMessage.key;
 
           const deleteKey = {
             remoteJid,
@@ -159,9 +183,18 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
         commonFunctions,
       });
 
-      await dynamicCommand(commonFunctions, startProcess);
+      await dynamicCommand(
+        commonFunctions,
+        startProcess,
+      );
+
     } catch (error) {
-      if (badMacHandler.handleError(error, "message-processing")) {
+      if (
+        badMacHandler.handleError(
+          error,
+          "message-processing",
+        )
+      ) {
         continue;
       }
 
@@ -182,4 +215,6 @@ export async function onMessagesUpsert({ socket, messages, startProcess }) {
 }
 
 // Compatibilidade com o import usado em middlewares/index.js
-export { onMessagesUpsert as onMessage };
+export {
+  onMessagesUpsert as onMessage,
+};
