@@ -1,5 +1,6 @@
+import * as CFG from "../../config.js";
 
-import { PREFIX } from "../../config.js";
+const PREFIX = CFG.PREFIX || "/";
 
 // ======================================================
 // ESTADO DOS JOGOS
@@ -194,7 +195,7 @@ const who = (c) =>
 
 const groupOnly = async (c) => {
   if (!c.remoteJid?.endsWith("@g.us")) {
-    await c.sendWarningReply("Este jogo só funciona em grupos.");
+    await c.sendReply("Este jogo só funciona em grupos.");
     return false;
   }
 
@@ -411,14 +412,14 @@ async function handle(c) {
   // ====================================================
 
   if (
-    ["jogodavelha", "campominado"].includes(cmd) &&
+    ["jogodavelha", "campominado", "batalhanaval"].includes(cmd) &&
     !jogos.get(key(grupo, cmd))?.status?.includes("ativo")
   ) {
     const alvo = getMentioned(c);
 
     if (!alvo) {
       return send(
-        `Marque uma pessoa.\nExemplo: ${prefixo}${cmd === "jogodavelha" ? "jogo-da-velha" : "campo-minado"} @pessoa`
+        `Marque uma pessoa.\nExemplo: ${prefixo}${cmd === "jogodavelha" ? "jogo-da-velha" : cmd === "campominado" ? "campo-minado" : "batalha-naval"} @pessoa`
       );
     }
 
@@ -458,7 +459,7 @@ async function handle(c) {
   // ====================================================
 
   if (cmd === "aceitarjogo" || cmd === "recusarjogo") {
-    for (const nome of ["jogodavelha", "campominado"]) {
+    for (const nome of ["jogodavelha", "campominado", "batalhanaval"]) {
       const id = key(grupo, nome);
       const partida = jogos.get(id);
 
@@ -493,6 +494,25 @@ async function handle(c) {
           `⭕ @${partida.b.split("@")[0]}\n\n` +
           `Vez de @${partida.turn.split("@")[0]}.\n` +
           `Use ${prefixo}jogar-casa 1 até 9.`,
+          [partida.a, partida.b]
+        );
+      }
+
+      if (nome === "batalhanaval") {
+        partida.shipsA = randomCells(3);
+        partida.shipsB = randomCells(3);
+        partida.hitsA = [];
+        partida.hitsB = [];
+        partida.turn = partida.a;
+
+        jogos.set(id, partida);
+
+        return send(
+          `🚢 *BATALHA NAVAL INICIADA!*\n\n` +
+          `Cada jogador tem 3 navios escondidos em um tabuleiro 5×5.\n` +
+          `Coordenadas: A1 até E5.\n\n` +
+          `Digite ${prefixio}batalha-naval B3 para atacar.\n` +
+          `Começa @${partida.a.split("@")[0]}.`,
           [partida.a, partida.b]
         );
       }
@@ -589,7 +609,7 @@ async function handle(c) {
     return send(
       `${renderBoard(partida.board)}\n\n` +
       `Vez de @${partida.turn.split("@")[0]}.\n` +
-      `Use ${prefixo}jogar-casa 1 até 9.`,
+      `Use ${prefixio}jogar-casa 1 até 9.`,
       [partida.a, partida.b]
     );
   }
@@ -660,20 +680,20 @@ async function handle(c) {
         `Tema: *${tema}*\n` +
         `${"_ ".repeat(palavra.length)}\n\n` +
         `Máximo de erros: 6.\n` +
-        `Use ${prefixo}jogodaforca letra`
+        `Use ${prefixio}jogodaforca letra`
       );
     }
 
     const partida = jogos.get(id);
 
     if (!partida) {
-      return send(`Use ${prefixo}jogodaforca 1 para iniciar.`);
+      return send(`Use ${prefixio}jogodaforca 1 para iniciar.`);
     }
 
     const letra = clean(args[0] || "");
 
     if (!/^[a-z]$/.test(letra)) {
-      return send(`Digite uma letra. Exemplo: ${prefixo}jogodaforca a`);
+      return send(`Digite uma letra. Exemplo: ${prefixio}jogodaforca a`);
     }
 
     if (partida.letras.includes(letra)) {
@@ -750,11 +770,11 @@ async function handle(c) {
     }
 
     if (!jogos.get(id)?.ativo) {
-      return send(`Ative o Gartic com ${prefixo}gartic 1.`);
+      return send(`Ative o Gartic com ${prefixio}gartic 1.`);
     }
 
     if (!rest) {
-      return send(`Responda com ${prefixo}gartic sua resposta.`);
+      return send(`Responda com ${prefixio}gartic sua resposta.`);
     }
 
     return responderGartic(c, rest);
@@ -789,12 +809,12 @@ async function handle(c) {
       return send(
         `🧠 *QUIZ*\n\n${pergunta[0]}\n\n` +
         `⏱️ Tempo: 60 segundos.\n` +
-        `Responda com ${prefixo}quiz sua resposta`
+        `Responda com ${prefixio}quiz sua resposta`
       );
     }
 
     if (!partida) {
-      return send(`Não há pergunta ativa. Digite ${prefixo}quiz.`);
+      return send(`Não há pergunta ativa. Digite ${prefixio}quiz.`);
     }
 
     stopTimer(id);
@@ -844,8 +864,8 @@ async function handle(c) {
         `🎲 *VERDADE OU DESAFIO*\n\n` +
         `Pessoa sorteada: @${alvo.split("@")[0]}!\n\n` +
         `Escolha:\n` +
-        `${prefixo}verdade-ou-desafio verdade\n` +
-        `${prefixo}verdade-ou-desafio desafio`,
+        `${prefixio}verdade-ou-desafio verdade\n` +
+        `${prefixio}verdade-ou-desafio desafio`,
         [alvo]
       );
     }
@@ -863,8 +883,8 @@ async function handle(c) {
       if (!["verdade", "desafio"].includes(escolha)) {
         return send(
           `Escolha verdade ou desafio:\n` +
-          `${prefixo}verdade-ou-desafio verdade\n` +
-          `${prefixo}verdade-ou-desafio desafio`
+          `${prefixio}verdade-ou-desafio verdade\n` +
+          `${prefixio}verdade-ou-desafio desafio`
         );
       }
 
@@ -876,13 +896,13 @@ async function handle(c) {
       if (escolha === "verdade") {
         return send(
           `💬 *VERDADE*\n\n${pick(verdades)}\n\n` +
-          `Depois de responder, digite ${prefixo}verdade-ou-desafio proximo.`
+          `Depois de responder, digite ${prefixio}verdade-ou-desafio proximo.`
         );
       }
 
       return send(
         `🔥 *DESAFIO*\n\n${pick(desafios)}\n\n` +
-        `Depois de cumprir, digite ${prefixo}verdade-ou-desafio proximo.`
+        `Depois de cumprir, digite ${prefixio}verdade-ou-desafio proximo.`
       );
     }
 
@@ -894,12 +914,12 @@ async function handle(c) {
       jogos.delete(id);
 
       return send(
-        `✅ Rodada concluída!\nDigite ${prefixo}verdade-ou-desafio para sortear outra pessoa.`
+        `✅ Rodada concluída!\nDigite ${prefixio}verdade-ou-desafio para sortear outra pessoa.`
       );
     }
 
     return send(
-      `A pessoa sorteada deve concluir a rodada e digitar ${prefixo}verdade-ou-desafio proximo.`
+      `A pessoa sorteada deve concluir a rodada e digitar ${prefixio}verdade-ou-desafio proximo.`
     );
   }
 
@@ -939,8 +959,8 @@ async function handle(c) {
       `⏱️ Tempo: 2 minutos.\n\n` +
       `Temas:\n${temas.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\n` +
       `Envie suas respostas assim:\n` +
-      `${prefixo}stop-responder resposta1; resposta2; resposta3; resposta4; resposta5; resposta6; resposta7\n\n` +
-      `Quando terminar, digite ${prefixo}stop-tmp.`
+      `${prefixio}stop-responder resposta1; resposta2; resposta3; resposta4; resposta5; resposta6; resposta7\n\n` +
+      `Quando terminar, digite ${prefixio}stop-tmp.`
     );
   }
 
@@ -954,7 +974,7 @@ async function handle(c) {
 
     if (!rest) {
       return send(
-        `Envie suas respostas separadas por ponto e vírgula.\nExemplo: ${prefixo}stop-responder Ana; cachorro; Recife; maçã; mesa; azul; médico`
+        `Envie suas respostas separadas por ponto e vírgula.\nExemplo: ${prefixio}stop-responder Ana; cachorro; Recife; maçã; mesa; azul; médico`
       );
     }
 
@@ -971,7 +991,7 @@ async function handle(c) {
     return send(
       `✅ Respostas registradas!\n` +
       `Você respondeu ${respostas.filter(Boolean).length}/7 temas.\n\n` +
-      `Quando terminar, digite ${prefixo}stop-tmp.`
+      `Quando terminar, digite ${prefixio}stop-tmp.`
     );
   }
 
@@ -1032,12 +1052,12 @@ async function handle(c) {
     const partida = jogos.get(id);
 
     if (!partida?.ativo) {
-      return send(`Ative com ${prefixo}adivinhe-musica 1.`);
+      return send(`Ative com ${prefixio}adivinhe-musica 1.`);
     }
 
     if (!rest) {
       return send(
-        `Responda com ${prefixo}adivinhe-musica sua resposta.`
+        `Responda com ${prefixio}adivinhe-musica sua resposta.`
       );
     }
 
@@ -1055,7 +1075,7 @@ async function handle(c) {
     if (!partida || partida.status !== "ativo") {
       return send(
         `Não existe campo minado ativo.\n` +
-        `Para desafiar alguém, use ${prefixo}campo-minado @pessoa.`
+        `Para desafiar alguém, use ${prefixio}campo-minado @pessoa.`
       );
     }
 
@@ -1081,7 +1101,7 @@ async function handle(c) {
     ) {
       return send(
         `Informe linha,coluna entre 1,1 e 5,8.\n` +
-        `Exemplo: ${prefixo}campo-minado 2,4`
+        `Exemplo: ${prefixio}campo-minado 2,4`
       );
     }
 
@@ -1129,7 +1149,7 @@ async function handle(c) {
 
     if (!partida || partida.status !== "ativo") {
       return send(
-        `🚢 Para desafiar alguém, use ${prefixo}batalha-naval @pessoa.`
+        `🚢 Para desafiar alguém, use ${prefixio}batalha-naval @pessoa.`
       );
     }
 
@@ -1145,13 +1165,13 @@ async function handle(c) {
 
     if (!/^[A-E][1-5]$/.test(coordenada)) {
       return send(
-        `Coordenada inválida.\nUse A1 até E5.\nExemplo: ${prefixo}batalha-naval B3`
+        `Coordenada inválida.\nUse A1 até E5.\nExemplo: ${prefixio}batalha-naval B3`
       );
     }
 
     const ataques = usuario === partida.a
-      ? partida.hitsA
-      : partida.hitsB;
+      ? (partida.hitsA ||= [])
+      : (partida.hitsB ||= []);
 
     if (ataques.includes(coordenada)) {
       return send("⚠️ Você já atacou essa coordenada.");
@@ -1164,8 +1184,13 @@ async function handle(c) {
       : partida.a;
 
     const navios = defensor === partida.a
-      ? partida.shipsA
-      : partida.shipsB;
+      ? (partida.shipsA || [])
+      : (partida.shipsB || []);
+
+    if (!navios.length) {
+      jogos.delete(id);
+      return send("❌ A partida ficou inválida. Inicie uma nova Batalha Naval.");
+    }
 
     const acertou = navios.includes(coordenada);
 
