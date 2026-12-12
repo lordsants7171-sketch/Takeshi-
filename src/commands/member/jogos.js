@@ -1,475 +1,1224 @@
 
-const partidas = new Map();
-const PREFIXO_PADRAO = "/";
+import { PREFIX } from "../../config.js";
 
-const escolher = (lista) => lista[Math.floor(Math.random() * lista.length)];
-const embaralhar = (lista) => [...lista].sort(() => Math.random() - 0.5);
+// ======================================================
+// ESTADO DOS JOGOS
+// ======================================================
+
+const jogos = new Map();
+const timers = new Map();
+
+const key = (grupo, jogo) => `${grupo}:${jogo}`;
+
+function stopTimer(id) {
+  const timer = timers.get(id);
+
+  if (timer) clearTimeout(timer);
+
+  timers.delete(id);
+}
+
+function put(id, dados, tempo = 0, aoExpirar = null) {
+  stopTimer(id);
+  jogos.set(id, dados);
+
+  if (tempo > 0) {
+    const timer = setTimeout(async () => {
+      try {
+        if (jogos.get(id) !== dados) return;
+
+        if (aoExpirar) await aoExpirar();
+      } catch (e) {
+        console.error("[JOGOS] Erro no temporizador:", e);
+      } finally {
+        if (jogos.get(id) === dados) jogos.delete(id);
+        timers.delete(id);
+      }
+    }, tempo);
+
+    timers.set(id, timer);
+  }
+}
+
+export function resetGame(grupo, jogo) {
+  const id = key(grupo, jogo);
+
+  stopTimer(id);
+
+  return jogos.delete(id);
+}
+
+// ======================================================
+// PERGUNTAS E CONTEÚDOS
+// ======================================================
 
 const perguntasNunca = [
+  "Eu nunca fingi estar doente para não sair.",
   "Eu nunca stalkeei alguém nas redes sociais.",
-  "Eu nunca menti para escapar de um compromisso.",
   "Eu nunca mandei mensagem para a pessoa errada.",
   "Eu nunca dormi durante uma aula.",
-  "Eu nunca tive uma paixão secreta.",
-  "Eu nunca fingi estar ocupado.",
+  "Eu nunca menti sobre já ter visto um filme.",
+  "Eu nunca tive uma paixão por alguém do grupo.",
+  "Eu nunca cantei no banho.",
   "Eu nunca ri em um momento sério.",
-  "Eu nunca esqueci o aniversário de alguém."
+  "Eu nunca comi algo que caiu no chão.",
+  "Eu nunca esqueci o aniversário de alguém importante.",
+  "Eu nunca fiquei acordado a noite inteira.",
+  "Eu nunca passei vergonha em público.",
+  "Eu nunca inventei uma desculpa para não sair.",
+  "Eu nunca chorei assistindo a um filme.",
 ];
 
-const perguntasVab = [
-  ["Morar na praia", "Morar na montanha"],
+const vab = [
+  ["Morar na praia para sempre", "Morar na montanha para sempre"],
+  ["Poder voar", "Ficar invisível"],
+  ["Saber o futuro", "Mudar o passado"],
+  ["Ter muito dinheiro e pouco tempo", "Ter muito tempo e dinheiro suficiente"],
+  ["Nunca mais usar celular", "Nunca mais assistir filmes"],
   ["Viajar para o passado", "Viajar para o futuro"],
-  ["Ter muito dinheiro", "Ter muito tempo livre"],
-  ["Ficar sem celular", "Ficar sem internet"],
-  ["Ler pensamentos", "Prever o futuro"],
-  ["Ser famoso", "Ser anônimo e rico"],
-  ["Voar", "Ficar invisível"],
-  ["Nunca mais assistir filmes", "Nunca mais ouvir música"]
+  ["Ser famoso", "Ser milionário anonimamente"],
+  ["Ler pensamentos", "Prever acontecimentos"],
 ];
 
-const perguntasQuiz = [
-  { p: "Qual é o maior planeta do Sistema Solar?", r: "jupiter" },
-  { p: "Quantos lados tem um hexágono?", r: "6" },
-  { p: "Qual é a capital do Japão?", r: "toquio" },
-  { p: "Qual animal é conhecido como rei da selva?", r: "leao" },
-  { p: "Quanto é 9 x 8?", r: "72" },
-  { p: "Qual é o planeta conhecido como planeta vermelho?", r: "marte" },
-  { p: "Quantos dias tem uma semana?", r: "7" }
-];
-
-const forcaPalavras = {
-  animais: ["elefante", "girafa", "cachorro", "borboleta"],
-  frutas: ["abacaxi", "morango", "melancia", "banana"],
-  objetos: ["computador", "telefone", "cadeira", "geladeira"],
-  paises: ["brasil", "argentina", "portugal", "japao"]
+const forcaTemas = {
+  animais: [
+    "elefante", "girafa", "tartaruga", "borboleta",
+    "canguru", "cachorro", "ornitorrinco",
+  ],
+  frutas: [
+    "abacaxi", "morango", "melancia", "carambola",
+    "jabuticaba", "laranja", "acerola",
+  ],
+  objetos: [
+    "computador", "geladeira", "ventilador",
+    "mochila", "tesoura", "televisao",
+  ],
+  paises: [
+    "brasil", "argentina", "portugal",
+    "alemanha", "japao", "canada",
+  ],
+  profissões: [
+    "professor", "bombeiro", "advogado",
+    "medico", "engenheiro", "cozinheiro",
+  ],
+  comidas: [
+    "lasanha", "hamburguer", "macarronada",
+    "churrasco", "panqueca", "brigadeiro",
+  ],
+  transportes: [
+    "bicicleta", "helicoptero", "motocicleta",
+    "caminhao", "aviao", "navio",
+  ],
 };
-
-const musicas = [
-  { emoji: "👑🦁", resposta: "rei leao" },
-  { emoji: "❄️👸", resposta: "frozen" },
-  { emoji: "🕷️🧑", resposta: "homem aranha" },
-  { emoji: "🚢🧊💔", resposta: "titanic" },
-  { emoji: "🧙‍♂️💍", resposta: "senhor dos aneis" },
-  { emoji: "🐠🔎", resposta: "procurando nemo" }
-];
 
 const garticTemas = [
-  "Animais", "Comidas", "Filmes", "Objetos", "Profissões",
-  "Personagens", "Países", "Transportes", "Frutas", "Esportes"
+  ["Animal", "elefante"],
+  ["Comida", "pizza"],
+  ["Filme", "titanic"],
+  ["Objeto", "guarda-chuva"],
+  ["Profissão", "bombeiro"],
+  ["Personagem", "mickey"],
+  ["Fruta", "abacaxi"],
+  ["Transporte", "helicoptero"],
 ];
 
-const normalizar = (s) => String(s || "")
-  .normalize("NFD")
-  .replace(/[\u0300-\u036f]/g, "")
-  .toLowerCase()
-  .trim();
+const musicas = [
+  ["🎤 👑 💃", "show das poderosas"],
+  ["🌧️ ❤️ 🎶", "chove chuva"],
+  ["🧊 👸", "let it go"],
+  ["🚗 💨 🌃", "vida loka"],
+  ["🐍 🪗", "asa branca"],
+  ["💔 📞 😭", "telefone"],
+  ["🌻 ❤️", "girassol"],
+  ["☀️ 🌊 🏖️", "o sol"],
+];
 
-const obterMencoes = (c) => {
-  const msg = c.webMessage?.message || {};
-  const contexto =
-    msg.extendedTextMessage?.contextInfo ||
-    msg.imageMessage?.contextInfo ||
-    msg.videoMessage?.contextInfo ||
-    {};
-  return contexto.mentionedJid || [];
-};
+const quiz = [
+  ["Qual é o maior planeta do Sistema Solar?", "jupiter"],
+  ["Quantos lados tem um hexágono?", "6"],
+  ["Qual é a capital do Japão?", "toquio"],
+  ["Quanto é 9 × 8?", "72"],
+  ["Qual animal é conhecido como rei da selva?", "leao"],
+  ["Quantos dias tem uma semana?", "7"],
+  ["Qual é o maior oceano do mundo?", "pacifico"],
+  ["Qual é a cor formada por azul e amarelo?", "verde"],
+];
 
-const idUsuario = (c) => c.userLid || c.webMessage?.key?.participant || c.webMessage?.key?.remoteJid || "jogador";
+const verdades = [
+  "Qual foi a maior vergonha que você já passou?",
+  "Quem do grupo você levaria para uma ilha deserta?",
+  "Qual foi sua paixão mais inesperada?",
+  "Qual mentira você contou e se arrependeu?",
+  "Qual é seu maior medo?",
+  "Qual foi a coisa mais louca que você já fez?",
+  "Você já gostou de alguém deste grupo?",
+];
 
-const grupo = (c) => c.remoteJid;
+const desafios = [
+  "Imite um personagem por 20 segundos.",
+  "Envie um áudio cantando um refrão.",
+  "Fale um trava-língua três vezes.",
+  "Faça uma declaração dramática para um objeto.",
+  "Conte uma piada.",
+  "Escreva uma frase usando apenas emojis.",
+  "Imite um animal no áudio.",
+];
 
-const chave = (c, nome) => `${grupo(c)}:${nome}`;
+// ======================================================
+// FUNÇÕES AUXILIARES
+// ======================================================
 
-const enviar = async (c, texto) => c.sendReply(texto);
+const pick = (lista) =>
+  lista[Math.floor(Math.random() * lista.length)];
 
-const criarPartida = (id, dados) => {
-  partidas.set(id, { ...dados, criadaEm: Date.now() });
-};
+const shuffle = (lista) =>
+  [...lista].sort(() => Math.random() - 0.5);
 
-const encerrar = (id) => {
-  const p = partidas.get(id);
-  if (p?.timer) clearTimeout(p.timer);
-  partidas.delete(id);
-};
+const norm = (texto) =>
+  String(texto || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
 
-const iniciarTimer = (id, segundos, callback) => {
-  const p = partidas.get(id);
-  if (!p) return;
-  p.timer = setTimeout(() => {
-    if (partidas.has(id)) callback();
-  }, segundos * 1000);
-};
+const clean = (texto) =>
+  norm(texto).replace(/[^a-z0-9]/g, "");
 
-const participantes = async (c) => {
-  try {
-    const lista = await c.getGroupParticipants();
-    return lista.map((p) => p.id || p.jid).filter(Boolean);
-  } catch {
-    return [];
-  }
-};
+const mentions = (c) =>
+  c.webMessage?.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
 
-const sortearParticipante = async (c) => {
-  const lista = await participantes(c);
-  return lista.length ? escolher(lista) : idUsuario(c);
-};
+const who = (c) =>
+  c.webMessage?.key?.participant ||
+  c.userLid ||
+  "";
 
-const enviarEnquete = async (c, titulo, opcoes) => {
-  if (typeof c.sendPoll !== "function") {
-    return enviar(c, `${titulo}\n\n${opcoes.map((o, i) => `${i + 1}. ${o}`).join("\n")}`);
-  }
-  return c.sendPoll(titulo, opcoes.map((optionName) => ({ optionName })), true);
-};
-
-const responderConvite = async (c, tipo, resposta) => {
-  const id = chave(c, tipo);
-  const p = partidas.get(id);
-  if (!p) return enviar(c, "❌ Não existe convite pendente.");
-
-  const jogador = idUsuario(c);
-  if (jogador !== p.desafiado) {
-    return enviar(c, "❌ Somente a pessoa convidada pode responder.");
-  }
-
-  if (resposta === "recusar") {
-    encerrar(id);
-    return enviar(c, "❌ Convite recusado.");
+const groupOnly = async (c) => {
+  if (!c.remoteJid?.endsWith("@g.us")) {
+    await c.sendWarningReply("Este jogo só funciona em grupos.");
+    return false;
   }
 
-  p.aceito = true;
-  p.iniciador = p.desafiante;
-  p.jogador2 = p.desafiado;
+  return true;
+};
 
-  if (tipo === "jdv") {
-    p.tabuleiro = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
-    p.vez = p.iniciador;
-    return enviar(c,
-      `🎮 *JOGO DA VELHA INICIADO!*\n\n❌ Jogador 1: @${p.iniciador.split("@")[0]}\n⭕ Jogador 2: @${p.jogador2.split("@")[0]}\n\n${p.tabuleiro.join(" | ").replace(/(.{5})/g, "$1\n")}\n\nUse /jogar 1 até /jogar 9 para marcar uma posição.`
+const getMentioned = (c) =>
+  mentions(c).find((jid) => jid !== who(c));
+
+const renderBoard = (board) =>
+  ` ${board[0]} │ ${board[1]} │ ${board[2]}
+───┼───┼───
+ ${board[3]} │ ${board[4]} │ ${board[5]}
+───┼───┼───
+ ${board[6]} │ ${board[7]} │ ${board[8]}`;
+
+function winner(board) {
+  const linhas = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6],
+  ];
+
+  for (const [a, b, c] of linhas) {
+    if (
+      board[a] === board[b] &&
+      board[b] === board[c] &&
+      board[a] !== "⬜"
+    ) {
+      return board[a];
+    }
+  }
+
+  return board.every((x) => x !== "⬜") ? "empate" : null;
+}
+
+function randomCells(quantidade) {
+  const resultado = [];
+
+  while (resultado.length < quantidade) {
+    const celula =
+      `${"ABCDE"[Math.floor(Math.random() * 5)]}${1 + Math.floor(Math.random() * 5)}`;
+
+    if (!resultado.includes(celula)) {
+      resultado.push(celula);
+    }
+  }
+
+  return resultado;
+}
+
+// ======================================================
+// GARTIC
+// ======================================================
+
+async function nextGartic(c, partida) {
+  const id = key(c.remoteJid, "gartic");
+
+  stopTimer(id);
+
+  if (partida.i >= partida.temas.length) {
+    jogos.delete(id);
+
+    return c.sendReply("🏁 Todas as rodadas do Gartic terminaram!");
+  }
+
+  jogos.set(id, partida);
+
+  const tema = partida.temas[partida.i];
+
+  const timer = setTimeout(async () => {
+    const atual = jogos.get(id);
+
+    if (!atual || atual !== partida) return;
+
+    await c.socket.sendMessage(c.remoteJid, {
+      text: `⌛ Tempo esgotado!\nA resposta era: *${tema[1]}*`,
+    });
+
+    atual.i++;
+
+    await nextGartic(c, atual);
+  }, 60000);
+
+  timers.set(id, timer);
+
+  return c.sendReply(
+    `🎨 *GARTIC*\n\n` +
+    `Rodada: ${partida.i + 1}/${partida.temas.length}\n` +
+    `Tema: *${tema[0]}*\n\n` +
+    `⏱️ Você tem 60 segundos.\n` +
+    `Responda com:\n${c.prefix || PREFIX}gartic sua resposta`
+  );
+}
+
+async function responderGartic(c, resposta) {
+  const id = key(c.remoteJid, "gartic");
+  const partida = jogos.get(id);
+
+  if (!partida?.ativo) {
+    return c.sendReply("❌ Não existe Gartic ativo.");
+  }
+
+  const tema = partida.temas[partida.i];
+
+  stopTimer(id);
+
+  const acertou = clean(resposta) === clean(tema[1]);
+
+  await c.sendReply(
+    acertou
+      ? `🎉 Acertou! A resposta era *${tema[1]}*!`
+      : `❌ Resposta errada!\nA resposta era *${tema[1]}*.`
+  );
+
+  partida.i++;
+
+  return nextGartic(c, partida);
+}
+
+// ======================================================
+// ADIVINHE A MÚSICA
+// ======================================================
+
+async function nextMusic(c, partida) {
+  const id = key(c.remoteJid, "musica");
+
+  stopTimer(id);
+
+  if (partida.i >= partida.musicas.length) {
+    jogos.delete(id);
+
+    return c.sendReply("🏁 Todas as músicas terminaram!");
+  }
+
+  jogos.set(id, partida);
+
+  const musica = partida.musicas[partida.i];
+
+  const timer = setTimeout(async () => {
+    const atual = jogos.get(id);
+
+    if (!atual || atual !== partida) return;
+
+    await c.socket.sendMessage(c.remoteJid, {
+      text: `⌛ Tempo esgotado!\nA música era: *${musica[1]}*`,
+    });
+
+    atual.i++;
+
+    await nextMusic(c, atual);
+  }, 60000);
+
+  timers.set(id, timer);
+
+  return c.sendReply(
+    `🎵 *ADIVINHE A MÚSICA*\n\n` +
+    `${musica[0]}\n\n` +
+    `⏱️ Você tem 60 segundos.\n` +
+    `Responda com:\n${c.prefix || PREFIX}adivinhe-musica sua resposta`
+  );
+}
+
+async function responderMusica(c, resposta) {
+  const id = key(c.remoteJid, "musica");
+  const partida = jogos.get(id);
+
+  if (!partida?.ativo) {
+    return c.sendReply("❌ Não existe jogo de música ativo.");
+  }
+
+  const musica = partida.musicas[partida.i];
+
+  stopTimer(id);
+
+  const acertou = clean(resposta) === clean(musica[1]);
+
+  await c.sendReply(
+    acertou
+      ? `🎉 @${who(c).split("@")[0]} acertou!\n🎵 Música: *${musica[1]}*`
+      : `❌ Resposta errada!\nA música era *${musica[1]}*.`,
+    acertou ? [who(c)] : []
+  );
+
+  partida.i++;
+
+  return nextMusic(c, partida);
+}
+
+// ======================================================
+// COMANDOS
+// ======================================================
+
+async function handle(c) {
+  if (!(await groupOnly(c))) return;
+
+  const cmd = norm(c.commandName).replace(/[^a-z0-9]/g, "");
+
+  const args = Array.isArray(c.args)
+    ? c.args
+    : String(c.fullArgs || "").split(/\s+/).filter(Boolean);
+
+  const rest = String(c.fullArgs || "").trim();
+
+  const grupo = c.remoteJid;
+  const usuario = who(c);
+  const prefixo = c.prefix || PREFIX;
+
+  const send = (texto, marcacoes = []) =>
+    c.sendReply(texto, marcacoes);
+
+  // ====================================================
+  // CONVITES
+  // ====================================================
+
+  if (
+    ["jogodavelha", "campominado"].includes(cmd) &&
+    !jogos.get(key(grupo, cmd))?.status?.includes("ativo")
+  ) {
+    const alvo = getMentioned(c);
+
+    if (!alvo) {
+      return send(
+        `Marque uma pessoa.\nExemplo: ${prefixo}${cmd === "jogodavelha" ? "jogo-da-velha" : "campo-minado"} @pessoa`
+      );
+    }
+
+    if (alvo === usuario) {
+      return send("❌ Você não pode desafiar a si mesmo.");
+    }
+
+    const id = key(grupo, cmd);
+
+    if (jogos.has(id)) {
+      return send("⚠️ Já existe um convite ou partida desse jogo neste grupo.");
+    }
+
+    const partida = {
+      status: "convite",
+      a: usuario,
+      b: alvo,
+    };
+
+    put(id, partida, 120000, async () => {
+      await c.socket.sendMessage(grupo, {
+        text: "⌛ O convite expirou.",
+      });
+    });
+
+    return send(
+      `🎮 @${usuario.split("@")[0]} desafiou @${alvo.split("@")[0]}!\n\n` +
+      `Para aceitar: ${prefixo}aceitar-jogo\n` +
+      `Para recusar: ${prefixo}recusar-jogo\n\n` +
+      `⏱️ O convite expira em 2 minutos.`,
+      [usuario, alvo]
     );
   }
 
-  if (tipo === "campo") {
-    p.mapa = Array(9).fill("⬜");
-    p.vez = p.iniciador;
-    return enviar(c, "💣 *CAMPO MINADO iniciado!*\nUse `/campo 1` até `/campo 9` para escolher uma casa. A primeira pessoa que encontrar uma mina perde.");
+  // ====================================================
+  // ACEITAR E RECUSAR
+  // ====================================================
+
+  if (cmd === "aceitarjogo" || cmd === "recusarjogo") {
+    for (const nome of ["jogodavelha", "campominado"]) {
+      const id = key(grupo, nome);
+      const partida = jogos.get(id);
+
+      if (
+        !partida ||
+        partida.status !== "convite" ||
+        partida.b !== usuario
+      ) {
+        continue;
+      }
+
+      stopTimer(id);
+
+      if (cmd === "recusarjogo") {
+        jogos.delete(id);
+
+        return send("❌ Convite recusado.");
+      }
+
+      partida.status = "ativo";
+
+      if (nome === "jogodavelha") {
+        partida.board = Array(9).fill("⬜");
+        partida.turn = partida.a;
+
+        jogos.set(id, partida);
+
+        return send(
+          `⭕ *JOGO DA VELHA INICIADO!*\n\n` +
+          `${renderBoard(partida.board)}\n\n` +
+          `❌ @${partida.a.split("@")[0]}\n` +
+          `⭕ @${partida.b.split("@")[0]}\n\n` +
+          `Vez de @${partida.turn.split("@")[0]}.\n` +
+          `Use ${prefixo}jogar-casa 1 até 9.`,
+          [partida.a, partida.b]
+        );
+      }
+
+      partida.mines = [];
+      while (partida.mines.length < 8) {
+        const n = Math.floor(Math.random() * 40);
+
+        if (!partida.mines.includes(n)) {
+          partida.mines.push(n);
+        }
+      }
+
+      partida.revealed = [];
+      partida.turn = partida.a;
+
+      jogos.set(id, partida);
+
+      return send(
+        `💣 *CAMPO MINADO INICIADO!*\n\n` +
+        `Tabuleiro: 5 linhas × 8 colunas.\n` +
+        `Cada jogador joga uma vez por turno.\n\n` +
+        `Use ${prefixo}campo-minado linha,coluna\n` +
+        `Exemplo: ${prefixo}campo-minado 2,4\n\n` +
+        `Começa @${partida.a.split("@")[0]}.`,
+        [partida.a, partida.b]
+      );
+    }
+
+    return send("❌ Você não possui convite pendente.");
   }
 
-  return enviar(c, "✅ Convite aceito!");
-};
+  // ====================================================
+  // JOGO DA VELHA
+  // ====================================================
+
+  if (cmd === "jogarcasa") {
+    const id = key(grupo, "jogodavelha");
+    const partida = jogos.get(id);
+
+    if (!partida || partida.status !== "ativo") {
+      return send("❌ Não existe jogo da velha ativo.");
+    }
+
+    if (![partida.a, partida.b].includes(usuario)) {
+      return send("❌ Você não participa desta partida.");
+    }
+
+    if (usuario !== partida.turn) {
+      return send("⏳ Ainda não é sua vez.");
+    }
+
+    const numero = Number(args[0]);
+
+    if (
+      !Number.isInteger(numero) ||
+      numero < 1 ||
+      numero > 9 ||
+      partida.board[numero - 1] !== "⬜"
+    ) {
+      return send("❌ Escolha uma casa livre de 1 a 9.");
+    }
+
+    partida.board[numero - 1] =
+      usuario === partida.a ? "❌" : "⭕";
+
+    const resultado = winner(partida.board);
+
+    if (resultado) {
+      jogos.delete(id);
+
+      if (resultado === "empate") {
+        return send(
+          `🤝 *EMPATE!*\n\n${renderBoard(partida.board)}`,
+          [partida.a, partida.b]
+        );
+      }
+
+      const vencedor = resultado === "❌" ? partida.a : partida.b;
+
+      return send(
+        `🏆 *FIM DE JOGO!*\n\n` +
+        `${renderBoard(partida.board)}\n\n` +
+        `Vencedor: @${vencedor.split("@")[0]}!`,
+        [partida.a, partida.b]
+      );
+    }
+
+    partida.turn =
+      usuario === partida.a ? partida.b : partida.a;
+
+    jogos.set(id, partida);
+
+    return send(
+      `${renderBoard(partida.board)}\n\n` +
+      `Vez de @${partida.turn.split("@")[0]}.\n` +
+      `Use ${prefixo}jogar-casa 1 até 9.`,
+      [partida.a, partida.b]
+    );
+  }
+
+  // ====================================================
+  // EU NUNCA
+  // ====================================================
+
+  if (cmd === "eununca") {
+    const pergunta = pick(perguntasNunca);
+
+    return c.sendPoll(
+      `🙈 ${pergunta}`,
+      [
+        { optionName: "Eu já" },
+        { optionName: "Eu nunca" },
+      ],
+      true
+    );
+  }
+
+  // ====================================================
+  // VAB
+  // ====================================================
+
+  if (cmd === "vab") {
+    const [a, b] = pick(vab);
+
+    return c.sendPoll(
+      `🤔 O QUE VOCÊ ESCOLHERIA?\n\nA) ${a}\nB) ${b}`,
+      [
+        { optionName: `A) ${a}` },
+        { optionName: `B) ${b}` },
+      ],
+      true
+    );
+  }
+
+  // ====================================================
+  // JOGO DA FORCA
+  // ====================================================
+
+  if (cmd === "jogodaforca") {
+    const id = key(grupo, "forca");
+    const acao = norm(args[0]);
+
+    if (["0", "off", "desativar"].includes(acao)) {
+      resetGame(grupo, "forca");
+
+      return send("🛑 Jogo da forca encerrado.");
+    }
+
+    if (["1", "on", "ativar"].includes(acao) || !jogos.has(id)) {
+      const tema = pick(Object.keys(forcaTemas));
+      const palavra = pick(forcaTemas[tema]);
+
+      const partida = {
+        tema,
+        palavra,
+        letras: [],
+        erros: 0,
+      };
+
+      jogos.set(id, partida);
+
+      return send(
+        `🎯 *JOGO DA FORCA*\n\n` +
+        `Tema: *${tema}*\n` +
+        `${"_ ".repeat(palavra.length)}\n\n` +
+        `Máximo de erros: 6.\n` +
+        `Use ${prefixo}jogodaforca letra`
+      );
+    }
+
+    const partida = jogos.get(id);
+
+    if (!partida) {
+      return send(`Use ${prefixo}jogodaforca 1 para iniciar.`);
+    }
+
+    const letra = clean(args[0] || "");
+
+    if (!/^[a-z]$/.test(letra)) {
+      return send(`Digite uma letra. Exemplo: ${prefixo}jogodaforca a`);
+    }
+
+    if (partida.letras.includes(letra)) {
+      return send("⚠️ Essa letra já foi utilizada.");
+    }
+
+    partida.letras.push(letra);
+
+    if (!partida.palavra.includes(letra)) {
+      partida.erros++;
+    }
+
+    const exibicao = [...partida.palavra]
+      .map((letraAtual) =>
+        partida.letras.includes(letraAtual)
+          ? letraAtual.toUpperCase()
+          : "_"
+      )
+      .join(" ");
+
+    if ([...partida.palavra].every((x) => partida.letras.includes(x))) {
+      jogos.delete(id);
+
+      return send(
+        `🎉 *VOCÊS VENCERAM!*\n\nA palavra era *${partida.palavra}*.`
+      );
+    }
+
+    if (partida.erros >= 6) {
+      jogos.delete(id);
+
+      return send(
+        `💀 *FIM DE JOGO!*\n\nA palavra era *${partida.palavra}*.`
+      );
+    }
+
+    jogos.set(id, partida);
+
+    return send(
+      `🎯 *JOGO DA FORCA*\n` +
+      `Tema: ${partida.tema}\n\n` +
+      `${exibicao}\n\n` +
+      `Letras usadas: ${partida.letras.join(", ")}\n` +
+      `Erros: ${partida.erros}/6`
+    );
+  }
+
+  // ====================================================
+  // GARTIC
+  // ====================================================
+
+  if (cmd === "gartic") {
+    const id = key(grupo, "gartic");
+    const acao = norm(args[0]);
+
+    if (["0", "off", "desativar"].includes(acao)) {
+      resetGame(grupo, "gartic");
+
+      return send("🛑 Gartic desativado.");
+    }
+
+    if (["1", "on", "ativar"].includes(acao)) {
+      if (jogos.has(id)) {
+        return send("⚠️ Já existe um Gartic ativo.");
+      }
+
+      const partida = {
+        ativo: true,
+        i: 0,
+        temas: shuffle(garticTemas),
+      };
+
+      return nextGartic(c, partida);
+    }
+
+    if (!jogos.get(id)?.ativo) {
+      return send(`Ative o Gartic com ${prefixo}gartic 1.`);
+    }
+
+    if (!rest) {
+      return send(`Responda com ${prefixo}gartic sua resposta.`);
+    }
+
+    return responderGartic(c, rest);
+  }
+
+  // ====================================================
+  // QUIZ
+  // ====================================================
+
+  if (cmd === "quiz") {
+    const id = key(grupo, "quiz");
+    const partida = jogos.get(id);
+
+    if (!rest || ["iniciar", "start"].includes(norm(args[0]))) {
+      if (partida) {
+        return send("⚠️ Já existe uma pergunta ativa.");
+      }
+
+      const pergunta = pick(quiz);
+
+      const nova = {
+        pergunta,
+        resposta: pergunta[1],
+      };
+
+      put(id, nova, 60000, async () => {
+        await c.socket.sendMessage(grupo, {
+          text: `⌛ Tempo esgotado!\nResposta: *${pergunta[1]}*`,
+        });
+      });
+
+      return send(
+        `🧠 *QUIZ*\n\n${pergunta[0]}\n\n` +
+        `⏱️ Tempo: 60 segundos.\n` +
+        `Responda com ${prefixo}quiz sua resposta`
+      );
+    }
+
+    if (!partida) {
+      return send(`Não há pergunta ativa. Digite ${prefixo}quiz.`);
+    }
+
+    stopTimer(id);
+    jogos.delete(id);
+
+    if (clean(rest) === clean(partida.resposta)) {
+      return send(
+        `🎉 @${usuario.split("@")[0]} acertou!\n🏆 Resposta correta!`,
+        [usuario]
+      );
+    }
+
+    return send(
+      `❌ Resposta incorreta.\nA resposta era *${partida.resposta}*.`
+    );
+  }
+
+  // ====================================================
+  // VERDADE OU DESAFIO
+  // ====================================================
+
+  if (cmd === "verdadeoudesafio") {
+    const id = key(grupo, "vd");
+    let partida = jogos.get(id);
+
+    if (!partida) {
+      const participantes = await c.getGroupParticipants();
+
+      const jogadores = participantes
+        .map((p) => p.id)
+        .filter(Boolean);
+
+      if (!jogadores.length) {
+        return send("Não consegui encontrar participantes.");
+      }
+
+      const alvo = pick(jogadores);
+
+      partida = {
+        target: alvo,
+        stage: "escolha",
+      };
+
+      jogos.set(id, partida);
+
+      return send(
+        `🎲 *VERDADE OU DESAFIO*\n\n` +
+        `Pessoa sorteada: @${alvo.split("@")[0]}!\n\n` +
+        `Escolha:\n` +
+        `${prefixo}verdade-ou-desafio verdade\n` +
+        `${prefixo}verdade-ou-desafio desafio`,
+        [alvo]
+      );
+    }
+
+    if (partida.stage === "escolha") {
+      if (usuario !== partida.target) {
+        return send(
+          `⏳ É a vez de @${partida.target.split("@")[0]}.`,
+          [partida.target]
+        );
+      }
+
+      const escolha = norm(args[0]);
+
+      if (!["verdade", "desafio"].includes(escolha)) {
+        return send(
+          `Escolha verdade ou desafio:\n` +
+          `${prefixo}verdade-ou-desafio verdade\n` +
+          `${prefixo}verdade-ou-desafio desafio`
+        );
+      }
+
+      partida.stage = "resposta";
+      partida.choice = escolha;
+
+      jogos.set(id, partida);
+
+      if (escolha === "verdade") {
+        return send(
+          `💬 *VERDADE*\n\n${pick(verdades)}\n\n` +
+          `Depois de responder, digite ${prefixo}verdade-ou-desafio proximo.`
+        );
+      }
+
+      return send(
+        `🔥 *DESAFIO*\n\n${pick(desafios)}\n\n` +
+        `Depois de cumprir, digite ${prefixo}verdade-ou-desafio proximo.`
+      );
+    }
+
+    if (norm(args[0]) === "proximo") {
+      if (usuario !== partida.target) {
+        return send("Somente a pessoa sorteada pode encerrar sua rodada.");
+      }
+
+      jogos.delete(id);
+
+      return send(
+        `✅ Rodada concluída!\nDigite ${prefixo}verdade-ou-desafio para sortear outra pessoa.`
+      );
+    }
+
+    return send(
+      `A pessoa sorteada deve concluir a rodada e digitar ${prefixo}verdade-ou-desafio proximo.`
+    );
+  }
+
+  // ====================================================
+  // STOP
+  // ====================================================
+
+  if (cmd === "stopiniciar") {
+    const id = key(grupo, "stop");
+
+    if (jogos.has(id)) {
+      return send("⚠️ Já existe uma rodada de STOP ativa.");
+    }
+
+    const listas = [
+      ["Nome", "Animal", "Cidade", "Fruta", "Objeto", "Cor", "Profissão"],
+      ["Filme", "Comida", "País", "Marca", "Celebridade", "Esporte", "Série"],
+      ["Nome", "País", "Animal", "Comida", "Personagem", "Objeto", "Profissão"],
+    ];
+
+    const temas = pick(listas);
+
+    const partida = {
+      temas,
+      answers: {},
+      started: Date.now(),
+    };
+
+    put(id, partida, 120000, async () => {
+      await c.socket.sendMessage(grupo, {
+        text: "⌛ O tempo do STOP acabou!",
+      });
+    });
+
+    return send(
+      `🛑 *STOP INICIADO!*\n\n` +
+      `⏱️ Tempo: 2 minutos.\n\n` +
+      `Temas:\n${temas.map((t, i) => `${i + 1}. ${t}`).join("\n")}\n\n` +
+      `Envie suas respostas assim:\n` +
+      `${prefixo}stop-responder resposta1; resposta2; resposta3; resposta4; resposta5; resposta6; resposta7\n\n` +
+      `Quando terminar, digite ${prefixo}stop-tmp.`
+    );
+  }
+
+  if (cmd === "stopresponder") {
+    const id = key(grupo, "stop");
+    const partida = jogos.get(id);
+
+    if (!partida) {
+      return send("❌ Não existe uma rodada de STOP ativa.");
+    }
+
+    if (!rest) {
+      return send(
+        `Envie suas respostas separadas por ponto e vírgula.\nExemplo: ${prefixo}stop-responder Ana; cachorro; Recife; maçã; mesa; azul; médico`
+      );
+    }
+
+    const respostas = rest
+      .split(";")
+      .map((x) => x.trim())
+      .slice(0, 7);
+
+    partida.answers[usuario] = respostas;
+
+    // Atualiza os dados sem alterar o temporizador original.
+    jogos.set(id, partida);
+
+    return send(
+      `✅ Respostas registradas!\n` +
+      `Você respondeu ${respostas.filter(Boolean).length}/7 temas.\n\n` +
+      `Quando terminar, digite ${prefixo}stop-tmp.`
+    );
+  }
+
+  if (cmd === "stoptmp") {
+    const id = key(grupo, "stop");
+    const partida = jogos.get(id);
+
+    if (!partida) {
+      return send("❌ Não existe uma rodada de STOP ativa.");
+    }
+
+    stopTimer(id);
+    jogos.delete(id);
+
+    const ranking = Object.entries(partida.answers)
+      .map(([jid, respostas]) =>
+        `@${jid.split("@")[0]}: ${respostas.filter(Boolean).length}/7`
+      )
+      .join("\n");
+
+    return send(
+      `🛑 *STOP!*\n\n` +
+      `@${usuario.split("@")[0]} pediu STOP!\n\n` +
+      `${ranking || "Ninguém enviou respostas."}\n\n` +
+      `🏁 Rodada encerrada.`,
+      [usuario, ...Object.keys(partida.answers)]
+    );
+  }
+
+  // ====================================================
+  // ADIVINHE A MÚSICA
+  // ====================================================
+
+  if (cmd === "adivinhemusica") {
+    const id = key(grupo, "musica");
+    const acao = norm(args[0]);
+
+    if (["0", "off", "desativar"].includes(acao)) {
+      resetGame(grupo, "musica");
+
+      return send("🛑 Adivinhe a música desativado.");
+    }
+
+    if (["1", "on", "ativar"].includes(acao)) {
+      if (jogos.has(id)) {
+        return send("⚠️ Já existe um jogo de música ativo.");
+      }
+
+      const partida = {
+        ativo: true,
+        i: 0,
+        musicas: shuffle(musicas),
+      };
+
+      return nextMusic(c, partida);
+    }
+
+    const partida = jogos.get(id);
+
+    if (!partida?.ativo) {
+      return send(`Ative com ${prefixo}adivinhe-musica 1.`);
+    }
+
+    if (!rest) {
+      return send(
+        `Responda com ${prefixo}adivinhe-musica sua resposta.`
+      );
+    }
+
+    return responderMusica(c, rest);
+  }
+
+  // ====================================================
+  // CAMPO MINADO
+  // ====================================================
+
+  if (cmd === "campominado") {
+    const id = key(grupo, "campominado");
+    const partida = jogos.get(id);
+
+    if (!partida || partida.status !== "ativo") {
+      return send(
+        `Não existe campo minado ativo.\n` +
+        `Para desafiar alguém, use ${prefixo}campo-minado @pessoa.`
+      );
+    }
+
+    if (![partida.a, partida.b].includes(usuario)) {
+      return send("❌ Você não participa desta partida.");
+    }
+
+    if (usuario !== partida.turn) {
+      return send("⏳ Ainda não é sua vez.");
+    }
+
+    const [linha, coluna] = String(args[0] || "")
+      .split(",")
+      .map(Number);
+
+    if (
+      !Number.isInteger(linha) ||
+      !Number.isInteger(coluna) ||
+      linha < 1 ||
+      linha > 5 ||
+      coluna < 1 ||
+      coluna > 8
+    ) {
+      return send(
+        `Informe linha,coluna entre 1,1 e 5,8.\n` +
+        `Exemplo: ${prefixo}campo-minado 2,4`
+      );
+    }
+
+    const posicao = (linha - 1) * 8 + (coluna - 1);
+
+    if (partida.revealed.includes(posicao)) {
+      return send("⚠️ Essa casa já foi aberta.");
+    }
+
+    partida.revealed.push(posicao);
+
+    if (partida.mines.includes(posicao)) {
+      const vencedor = usuario === partida.a
+        ? partida.b
+        : partida.a;
+
+      jogos.delete(id);
+
+      return send(
+        `💥 @${usuario.split("@")[0]} encontrou uma mina!\n` +
+        `🏆 @${vencedor.split("@")[0]} venceu!`,
+        [partida.a, partida.b]
+      );
+    }
+
+    partida.turn =
+      usuario === partida.a ? partida.b : partida.a;
+
+    jogos.set(id, partida);
+
+    return send(
+      `💚 Casa segura: ${linha},${coluna}!\n` +
+      `Vez de @${partida.turn.split("@")[0]}.`,
+      [partida.a, partida.b]
+    );
+  }
+
+  // ====================================================
+  // BATALHA NAVAL
+  // ====================================================
+
+  if (cmd === "batalhanaval") {
+    const id = key(grupo, "batalhanaval");
+    const partida = jogos.get(id);
+
+    if (!partida || partida.status !== "ativo") {
+      return send(
+        `🚢 Para desafiar alguém, use ${prefixo}batalha-naval @pessoa.`
+      );
+    }
+
+    if (![partida.a, partida.b].includes(usuario)) {
+      return send("❌ Você não participa desta partida.");
+    }
+
+    if (usuario !== partida.turn) {
+      return send("⏳ Ainda não é sua vez.");
+    }
+
+    const coordenada = String(args[0] || "").toUpperCase();
+
+    if (!/^[A-E][1-5]$/.test(coordenada)) {
+      return send(
+        `Coordenada inválida.\nUse A1 até E5.\nExemplo: ${prefixo}batalha-naval B3`
+      );
+    }
+
+    const ataques = usuario === partida.a
+      ? partida.hitsA
+      : partida.hitsB;
+
+    if (ataques.includes(coordenada)) {
+      return send("⚠️ Você já atacou essa coordenada.");
+    }
+
+    ataques.push(coordenada);
+
+    const defensor = usuario === partida.a
+      ? partida.b
+      : partida.a;
+
+    const navios = defensor === partida.a
+      ? partida.shipsA
+      : partida.shipsB;
+
+    const acertou = navios.includes(coordenada);
+
+    if (acertou && navios.every((x) => ataques.includes(x))) {
+      jogos.delete(id);
+
+      return send(
+        `💥 Todos os navios foram encontrados!\n` +
+        `🏆 @${usuario.split("@")[0]} venceu a batalha naval!`,
+        [partida.a, partida.b]
+      );
+    }
+
+    partida.turn = defensor;
+
+    jogos.set(id, partida);
+
+    return send(
+      `${acertou ? "💥 Acertou um navio!" : "🌊 Água!"}\n\n` +
+      `Vez de @${defensor.split("@")[0]}.`,
+      [partida.a, partida.b]
+    );
+  }
+}
+
+// ======================================================
+// EXPORTAÇÃO DO COMANDO
+// ======================================================
 
 export default {
-  name: "jogos",
+  name: "jogos-em-grupo",
   description: "Jogos e brincadeiras para grupos",
+
   commands: [
-    "jogo-da-velha", "jogar", "aceitar-jogo", "recusar-jogo",
-    "eu-nunca", "vab", "jogodaforca", "forca-letra",
-    "gartic", "quiz", "quiz-responder",
-    "verdade-ou-desafio", "verdade", "desafio",
-    "batalha-naval", "naval",
-    "stop-iniciar", "stop-tmp", "stop-responder",
-    "campo-minado", "campo", "aceitar-campo", "recusar-campo",
-    "adivinhe-musica", "musica-responder"
+    "jogo-da-velha",
+    "jogar-casa",
+    "aceitar-jogo",
+    "recusar-jogo",
+    "eu-nunca",
+    "vab",
+    "jogodaforca",
+    "gartic",
+    "quiz",
+    "verdade-ou-desafio",
+    "batalha-naval",
+    "campo-minado",
+    "stop-iniciar",
+    "stop-responder",
+    "stop-tmp",
+    "adivinhe-musica",
   ],
-  usage: "/jogo-da-velha, /eu-nunca, /vab, /jogodaforca",
-  handle: async (c) => {
-    const cmd = normalizar(c.commandName);
-    const args = Array.isArray(c.args) ? c.args : String(c.fullArgs || "").split(/\s+/).filter(Boolean);
-    const texto = args.join(" ").trim();
-    const usuario = idUsuario(c);
-    const P = c.prefix || PREFIXO_PADRAO;
 
-    // JOGO DA VELHA: convite
-    if (cmd === "jogo-da-velha") {
-      const mencoes = obterMencoes(c);
-      const alvo = mencoes[0] || c.replyLid;
-      if (!alvo) return enviar(c, `Marque alguém ou responda à mensagem da pessoa.\nExemplo: ${P}jogo-da-velha @pessoa`);
-      if (alvo === usuario) return enviar(c, "Você não pode jogar contra si mesmo.");
-      const id = chave(c, "jdv");
-      if (partidas.has(id)) return enviar(c, "Já existe uma partida de jogo da velha neste grupo.");
-      criarPartida(id, { tipo: "convite", desafiante: usuario, desafiado: alvo });
-      return enviar(c, `🎮 @${usuario.split("@")[0]} convidou @${alvo.split("@")[0]} para jogar!\n\n@${alvo.split("@")[0]}, digite ${P}aceitar-jogo ou ${P}recusar-jogo.`);
-    }
+  usage: `${PREFIX}jogo-da-velha @pessoa`,
 
-    if (cmd === "aceitar-jogo") return responderConvite(c, "jdv", "aceitar");
-    if (cmd === "recusar-jogo") return responderConvite(c, "jdv", "recusar");
-
-    if (cmd === "jogar") {
-      const id = chave(c, "jdv");
-      const p = partidas.get(id);
-      if (!p?.aceito) return enviar(c, "Não há jogo da velha em andamento.");
-      if (usuario !== p.vez) return enviar(c, "Ainda não é sua vez.");
-      const n = Number(args[0]) - 1;
-      if (!Number.isInteger(n) || n < 0 || n > 8) return enviar(c, `Use ${P}jogar 1 até ${P}jogar 9.`);
-      if (["❌", "⭕"].includes(p.tabuleiro[n])) return enviar(c, "Essa posição já está ocupada.");
-      const marca = usuario === p.iniciador ? "❌" : "⭕";
-      p.tabuleiro[n] = marca;
-      const linhas = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-      const ganhou = linhas.some(l => l.every(i => p.tabuleiro[i] === marca));
-      const cheio = p.tabuleiro.every(v => ["❌", "⭕"].includes(v));
-      const tab = `${p.tabuleiro.slice(0,3).join(" | ")}\n${p.tabuleiro.slice(3,6).join(" | ")}\n${p.tabuleiro.slice(6,9).join(" | ")}`;
-      if (ganhou || cheio) {
-        encerrar(id);
-        return enviar(c, `🎮 *FIM DE JOGO!*\n\n${tab}\n\n${ganhou ? `🏆 Vencedor: @${usuario.split("@")[0]}` : "🤝 Empate!"}`);
-      }
-      p.vez = usuario === p.iniciador ? p.jogador2 : p.iniciador;
-      return enviar(c, `${tab}\n\nVez de @${p.vez.split("@")[0]} (${p.vez === p.iniciador ? "❌" : "⭕"}).`);
-    }
-
-    // EU NUNCA
-    if (cmd === "eu-nunca") {
-      const pergunta = escolher(perguntasNunca);
-      await enviar(c, `🙈 *EU NUNCA*\n\n${pergunta}`);
-      return enviarEnquete(c, "Você já fez isso?", ["Eu já", "Eu nunca"]);
-    }
-
-    // VAB: duas situações
-    if (cmd === "vab") {
-      const [a, b] = escolher(perguntasVab);
-      await enviar(c, `🤔 *VOCÊ ESCOLHE!*\n\n🅰️ ${a}\n\n🅱️ ${b}`);
-      return enviarEnquete(c, "Qual você escolheria?", [`A: ${a}`, `B: ${b}`]);
-    }
-
-    // FORCA
-    if (cmd === "jogodaforca") {
-      const tema = normalizar(args[0] || "animais");
-      const lista = forcaPalavras[tema];
-      if (!lista) return enviar(c, "Temas: animais, frutas, objetos ou paises.\nExemplo: /jogodaforca frutas");
-      const id = chave(c, "forca");
-      if (partidas.has(id)) return enviar(c, "Já existe uma forca ativa. Use /forca-letra para jogar.");
-      const palavra = escolher(lista);
-      criarPartida(id, { palavra, letras: [], erros: 0, tema });
-      return enviar(c, `🎯 *JOGO DA FORCA*\nTema: ${tema}\n\n${"_ ".repeat(palavra.length)}\n\nUse ${P}forca-letra letra`);
-    }
-
-    if (cmd === "forca-letra") {
-      const id = chave(c, "forca");
-      const p = partidas.get(id);
-      if (!p) return enviar(c, "Não existe jogo da forca ativo.");
-      const letra = normalizar(args[0] || "");
-      if (!/^[a-z]$/.test(letra)) return enviar(c, "Digite uma letra. Exemplo: /forca-letra a");
-      if (p.letras.includes(letra)) return enviar(c, "Essa letra já foi usada.");
-      p.letras.push(letra);
-      if (!p.palavra.includes(letra)) p.erros++;
-      const desenho = [...p.palavra].map(l => p.letras.includes(l) ? l : "_").join(" ");
-      if (p.erros >= 6 || !desenho.includes("_")) {
-        encerrar(id);
-        return enviar(c, `${p.erros >= 6 ? "💀 Você perdeu!" : "🎉 Palavra descoberta!"}\nPalavra: *${p.palavra}*`);
-      }
-      return enviar(c, `🎯 ${desenho}\nLetras: ${p.letras.join(", ")}\nErros: ${p.erros}/6`);
-    }
-
-    // GARTIC textual
-    if (cmd === "gartic") {
-      const id = chave(c, "gartic");
-      if (args[0] === "0") {
-        encerrar(id);
-        return enviar(c, "🛑 Gartic desativado.");
-      }
-      if (args[0] === "1") {
-        if (partidas.has(id)) return enviar(c, "O Gartic já está ativo.");
-        criarPartida(id, { rodada: 0, pontos: {}, tema: escolher(garticTemas) });
-        const p = partidas.get(id);
-        const proxima = () => {
-          const atual = partidas.get(id);
-          if (!atual) return;
-          if (atual.rodada >= 7) {
-            const placar = Object.entries(atual.pontos).sort((a,b) => b[1]-a[1]).map(([u,v]) => `@${u.split("@")[0]}: ${v}`).join("\n");
-            encerrar(id);
-            return enviar(c, `🏁 *GARTIC FINALIZADO!*\n${placar || "Sem pontos."}`);
-          }
-          atual.rodada++;
-          atual.tema = escolher(garticTemas);
-          enviar(c, `🎨 *GARTIC — Rodada ${atual.rodada}/7*\nTema: *${atual.tema}*\nVocê tem 60 segundos para desenhar ou adivinhar usando ${P}gartic resposta.`);
-          iniciarTimer(id, 60, () => {
-            enviar(c, `⏰ Tempo encerrado! Próximo tema em breve.`);
-            proxima();
-          });
-        };
-        p.proxima = proxima;
-        return proxima();
-      }
-      const p = partidas.get(id);
-      if (!p) return enviar(c, `Use ${P}gartic 1 para iniciar ou ${P}gartic 0 para parar.`);
-      if (!texto) return enviar(c, `Digite ${P}gartic sua resposta.`);
-      if (!p.pontos[usuario]) p.pontos[usuario] = 0;
-      p.pontos[usuario]++;
-      clearTimeout(p.timer);
-      await enviar(c, `✅ Resposta registrada para @${usuario.split("@")[0]}!`);
-      return p.proxima();
-    }
-
-    // QUIZ
-    if (cmd === "quiz") {
-      const id = chave(c, "quiz");
-      if (partidas.has(id)) return enviar(c, "Já existe um quiz ativo. Responda com /quiz-responder.");
-      const q = escolher(perguntasQuiz);
-      criarPartida(id, { ...q });
-      iniciarTimer(id, 60, () => {
-        const atual = partidas.get(id);
-        if (!atual) return;
-        encerrar(id);
-        enviar(c, `⏰ Tempo encerrado! Resposta: ${q.r}`);
-      });
-      return enviar(c, `🧠 *QUIZ*\n\n${q.p}\n\nVocê tem 60 segundos.\nResponda: ${P}quiz-responder sua resposta`);
-    }
-
-    if (cmd === "quiz-responder") {
-      const id = chave(c, "quiz");
-      const p = partidas.get(id);
-      if (!p) return enviar(c, "Não há quiz ativo.");
-      if (normalizar(texto) === normalizar(p.r)) {
-        encerrar(id);
-        return enviar(c, `🎉 @${usuario.split("@")[0]} acertou! Resposta: ${p.r}`);
-      }
-      return enviar(c, "❌ Resposta incorreta. Tente novamente!");
-    }
-
-    // VERDADE OU DESAFIO
-    if (cmd === "verdade-ou-desafio") {
-      const id = chave(c, "vd");
-      const sorteado = await sortearParticipante(c);
-      criarPartida(id, { jogador: sorteado, fase: "escolha" });
-      return enviar(c, `🎲 @${sorteado.split("@")[0]}, foi escolhido!\nDigite ${P}verdade ou ${P}desafio.`);
-    }
-
-    if (cmd === "verdade" || cmd === "desafio") {
-      const id = chave(c, "vd");
-      const p = partidas.get(id);
-      if (!p) return enviar(c, `Inicie com ${P}verdade-ou-desafio.`);
-      if (usuario !== p.jogador) return enviar(c, "Não é sua vez.");
-      p.fase = cmd;
-      const perguntas = cmd === "verdade"
-        ? ["Qual foi sua maior vergonha?", "Qual seu maior medo?", "De quem você já gostou em segredo?", "Qual foi sua maior mentira?"]
-        : ["Imite um animal.", "Cante um trecho de música.", "Conte uma piada.", "Fale um trava-língua."];
-      return enviar(c, `${cmd === "verdade" ? "💬 VERDADE" : "🔥 DESAFIO"}\n${escolher(perguntas)}\n\nDepois, digite ${P}verdade-ou-desafio para sortear outra pessoa.`);
-    }
-
-    // STOP
-    if (cmd === "stop-iniciar") {
-      const id = chave(c, "stop");
-      if (partidas.has(id)) return enviar(c, "Já existe uma partida de STOP.");
-      const temas = embaralhar(["Nome", "Animal", "Cidade", "Fruta", "Objeto", "Profissão", "Comida"]).slice(0,7);
-      criarPartida(id, { temas, respostas: {}, encerrado: false });
-      iniciarTimer(id, 120, () => {
-        const p = partidas.get(id);
-        if (!p) return;
-        p.encerrado = true;
-        enviar(c, `⏰ Tempo encerrado!\nTemas: ${p.temas.join(", ")}\nUse ${P}stop-tmp para finalizar.`);
-      });
-      return enviar(c, `🛑 *STOP INICIADO!*\nTemas: ${temas.join(" | ")}\nTempo: 2 minutos.\nEnvie ${P}stop-responder resposta1; resposta2; ...\nQuem terminar digita ${P}stop-tmp.`);
-    }
-
-    if (cmd === "stop-responder") {
-      const p = partidas.get(chave(c, "stop"));
-      if (!p || p.encerrado) return enviar(c, "Não há STOP recebendo respostas.");
-      p.respostas[usuario] = texto.split(";").map(x => x.trim()).slice(0,7);
-      return enviar(c, "✅ Suas respostas foram registradas. Digite /stop-tmp quando terminar.");
-    }
-
-    if (cmd === "stop-tmp") {
-      const id = chave(c, "stop");
-      const p = partidas.get(id);
-      if (!p) return enviar(c, "Não existe STOP ativo.");
-      const placar = Object.entries(p.respostas).map(([u,r]) => `@${u.split("@")[0]}: ${r.join(", ")}`).join("\n");
-      encerrar(id);
-      return enviar(c, `🛑 *STOP FINALIZADO!*\n\n${placar || "Ninguém enviou respostas."}`);
-    }
-
-    // CAMPO MINADO: convite
-    if (cmd === "campo-minado") {
-      const alvo = obterMencoes(c)[0] || c.replyLid;
-      if (!alvo) return enviar(c, `Marque alguém. Exemplo: ${P}campo-minado @pessoa`);
-      const id = chave(c, "campo");
-      if (partidas.has(id)) return enviar(c, "Já existe campo minado neste grupo.");
-      criarPartida(id, { desafiante: usuario, desafiado: alvo, aceito: false });
-      return enviar(c, `💣 @${usuario.split("@")[0]} desafiou @${alvo.split("@")[0]}!\n${P}aceitar-campo ou ${P}recusar-campo`);
-    }
-
-    if (cmd === "aceitar-campo") return responderConvite(c, "campo", "aceitar");
-    if (cmd === "recusar-campo") return responderConvite(c, "campo", "recusar");
-
-    if (cmd === "campo") {
-      const id = chave(c, "campo");
-      const p = partidas.get(id);
-      if (!p?.aceito) return enviar(c, "Não há campo minado iniciado.");
-      if (usuario !== p.vez) return enviar(c, "Ainda não é sua vez.");
-      const n = Number(args[0]) - 1;
-      if (n < 0 || n > 8 || !Number.isInteger(n)) return enviar(c, "Escolha uma casa de 1 a 9.");
-      if (p.mapa[n] !== "⬜") return enviar(c, "Essa casa já foi escolhida.");
-      const bomba = p.bomba ?? (p.bomba = Math.floor(Math.random() * 9));
-      if (n === bomba) {
-        const vencedor = usuario === p.iniciador ? p.jogador2 : p.iniciador;
-        encerrar(id);
-        return enviar(c, `💥 @${usuario.split("@")[0]} encontrou uma mina!\n🏆 Vencedor: @${vencedor.split("@")[0]}`);
-      }
-      p.mapa[n] = "🟩";
-      p.vez = usuario === p.iniciador ? p.jogador2 : p.iniciador;
-      return enviar(c, `${p.mapa.slice(0,3).join(" ")}\n${p.mapa.slice(3,6).join(" ")}\n${p.mapa.slice(6).join(" ")}\n\nVez de @${p.vez.split("@")[0]}.`);
-    }
-
-    // BATALHA NAVAL simplificada
-    if (cmd === "batalha-naval") {
-      const id = chave(c, "naval");
-      if (partidas.has(id)) return enviar(c, "Já existe uma batalha naval neste grupo.");
-      criarPartida(id, { bombas: embaralhar([0,1,2,3,4,5,6,7,8]).slice(0,3), tentativas: [] });
-      return enviar(c, `🚢 *BATALHA NAVAL*\nHá 3 navios escondidos em 9 posições.\nUse ${P}naval 1 até ${P}naval 9 para atacar.`);
-    }
-
-    if (cmd === "naval") {
-      const id = chave(c, "naval");
-      const p = partidas.get(id);
-      if (!p) return enviar(c, `Inicie com ${P}batalha-naval.`);
-      const n = Number(args[0]) - 1;
-      if (!Number.isInteger(n) || n < 0 || n > 8) return enviar(c, "Escolha uma posição de 1 a 9.");
-      if (p.tentativas.includes(n)) return enviar(c, "Você já atacou essa posição.");
-      p.tentativas.push(n);
-      if (p.bombas.includes(n)) p.acertos++;
-      if ((p.acertos || 0) >= 3 || p.tentativas.length >= 9) {
-        encerrar(id);
-        return enviar(c, `🏁 Batalha encerrada! Acertos: ${p.acertos || 0}/3.`);
-      }
-      return enviar(c, p.bombas.includes(n) ? `💥 Navio atingido! ${p.acertos || 0}/3` : `🌊 Água! ${p.acertos || 0}/3`);
-    }
-
-    // ADIVINHE A MÚSICA
-    if (cmd === "adivinhe-musica") {
-      const id = chave(c, "musica");
-      if (args[0] === "0") {
-        encerrar(id);
-        return enviar(c, "🎵 Adivinhe a música desativado.");
-      }
-      if (args[0] === "1") {
-        if (partidas.has(id)) return enviar(c, "O jogo já está ativo.");
-        criarPartida(id, { rodada: 0, atual: null });
-        const proxima = () => {
-          const p = partidas.get(id);
-          if (!p) return;
-          p.rodada++;
-          if (p.rodada > musicas.length) {
-            encerrar(id);
-            return enviar(c, "🏁 Todas as músicas foram apresentadas!");
-          }
-          p.atual = escolher(musicas);
-          enviar(c, `🎵 *ADIVINHE A MÚSICA ${p.rodada}/${musicas.length}*\n\n${p.atual.emoji}\n\nResponda com ${P}musica-responder nome da música. Você tem 60 segundos.`);
-          iniciarTimer(id, 60, () => {
-            enviar(c, `⏰ Tempo esgotado! Resposta: ${p.atual.resposta}`);
-            proxima();
-          });
-        };
-        partidas.get(id).proxima = proxima;
-        return proxima();
-      }
-      return enviar(c, `Use ${P}adivinhe-musica 1 para ativar ou ${P}adivinhe-musica 0 para desativar.`);
-    }
-
-    if (cmd === "musica-responder") {
-      const id = chave(c, "musica");
-      const p = partidas.get(id);
-      if (!p?.atual) return enviar(c, "Não há música ativa.");
-      if (normalizar(texto) !== normalizar(p.atual.resposta)) return enviar(c, "❌ Não foi dessa vez. Tente novamente!");
-      clearTimeout(p.timer);
-      await enviar(c, `🎉 @${usuario.split("@")[0]} acertou: *${p.atual.resposta}*!`);
-      return p.proxima();
-    }
-  }
+  handle,
 };
