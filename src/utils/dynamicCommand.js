@@ -119,7 +119,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         await sendReact(BOT_EMOJI);
         const groupPrefix = getPrefix(remoteJid);
         await sendReply(
-          `O padrão é: ${groupPrefix}\nUse ${groupPrefix}menu para ver os comandos disponíveis!`,
+          `O padrão é: ${groupPrefix}\nUse ${groupPrefix}menubot para abrir o menu interativo e ver os comandos disponíveis!`,
         );
       }
 
@@ -176,7 +176,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
   if (fullMessage === groupPrefix) {
     await sendReact(BOT_EMOJI);
     await sendReply(
-      `Este é meu prefixo! Use ${groupPrefix}menu para ver os comandos disponíveis!`,
+      `Este é meu prefixo! Use ${groupPrefix}menubot para abrir o menu interativo e ver os comandos disponíveis!`,
     );
 
     return;
@@ -184,7 +184,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   if (!hasTypeAndCommand({ type, command })) {
     await sendWarningReply(
-      `Comando não encontrado! Use ${groupPrefix}menu para ver os comandos disponíveis!`,
+      `Comando não encontrado! Use ${groupPrefix}menubot para abrir o menu interativo e ver os comandos disponíveis!`,
     );
 
     return;
