@@ -112,21 +112,13 @@ cd ~/storage/Takeshi-
 chmod -R 755 ./*
 ```
 
-8 - . Ativar o sistema
-No Termux, execute uma única vez.
-
-```sh
-chmod +x iniciar.sh
-```
-
-
-9 - Instale as dependências do projeto.
+8 - Instale as dependências do projeto.
 
 ```sh
 npm install
 ```
 
-10 - para manter o termux rodando em segundo plano.
+9 - para manter o termux rodando em segundo plano.
 
 ```sh
 termux-wake-lock
@@ -142,16 +134,16 @@ termux-wake-unlock
 combinando o comando termux-wake-lock com a desativação da otimização de bateria do Android você impede que o sistema feche o aplicativo ou encerre seus scripts (como bots) em segundo plano.
 O Android tem mecanismos agressivos para matar processos ociosos e economizar energia. 
 
-11 - executar o bot.
+10 - executar o bot.
 ```sh
 npm start
 ```
 
-12 - Insira o número de telefone e pressione `enter`
+11 - Insira o número de telefone e pressione `enter`
 
-13 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
+12 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
 
-14 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
+13 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
 
  -> Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
 
@@ -176,11 +168,35 @@ export const BOT_LID = "12345678901234567890@lid";
 export const OWNER_LID = "12345678901234567890@lid";
 ```
 
-15 - Inicie o bot novamente.
+14 - Inicie o bot novamente.
 
 ```sh
 npm start
 ```
+
+15 - pare o bot Control + C.
+
+16- Ative o sistema
+No Termux, execute uma única vez.
+
+```sh
+chmod +x iniciar.sh
+```
+
+17 - inicie pelo novo script.
+
+```sh
+bash iniciar.sh
+```
+
+`obs:`
+A partir daí, quando você enviar /reiniciar no WhatsApp:
+1. O bot avisa que vai reiniciar.
+2. O processo atual é encerrado.
+3. O inicializador aguarda 15 segundos.
+4. O npm start é executado novamente.
+
+-> Importante: não inicie mais o bot diretamente com npm start; use bash iniciar.sh para que o reinício automático funcione.
 
 ## Instalação nas principais hosts do Brasil
 
