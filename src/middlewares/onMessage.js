@@ -1,3 +1,4 @@
+```js
 /**
  * Evento chamado quando uma mensagem
  * é enviada para o grupo do WhatsApp.
@@ -25,6 +26,9 @@ import { onGroupParticipantsUpdate } from "./onGroupParticipantsUpdate.js";
 import { aplicarSemPrefixo } from "../utils/noprefix.js";
 import { protegerGrupo } from "../utils/guarda.js";
 
+// 🛡️ Sistema anti-roubo de grupo
+import { vigiarAdmins } from "../utils/roubogp.js";
+
 const GROUP_PARTICIPANT_ADD =
   WAMessageStubType.GROUP_PARTICIPANT_ADD;
 
@@ -45,7 +49,13 @@ export async function onMessagesUpsert({
     return;
   }
 
+  // Primeira passagem pelas mensagens
   for (const m of messages) {
+    // 🛡️ Registra e monitora promoções e rebaixamentos
+    // de administradores para o sistema roubogp.
+    vigiarAdmins(socket, m);
+
+    // Proteção dos grupos
     if (protegerGrupo(socket, m)) {
       m.__bloqueada = true;
     }
@@ -53,6 +63,7 @@ export async function onMessagesUpsert({
     aplicarSemPrefixo(m);
   }
 
+  // Segunda passagem pelas mensagens
   for (const webMessage of messages) {
     if (webMessage.__bloqueada) continue;
 
@@ -124,7 +135,7 @@ export async function onMessagesUpsert({
           action,
         });
 
-        return;
+        continue;
       }
 
       if (
@@ -159,7 +170,7 @@ export async function onMessagesUpsert({
           );
         }
 
-        return;
+        continue;
       }
 
       const commonFunctions = loadCommonFunctions({
@@ -218,3 +229,4 @@ export async function onMessagesUpsert({
 export {
   onMessagesUpsert as onMessage,
 };
+```
