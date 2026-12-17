@@ -1,4 +1,3 @@
-```js
 /**
  * Evento chamado quando uma mensagem
  * é enviada para o grupo do WhatsApp.
@@ -25,15 +24,10 @@ import { handleAfkReferences } from "./afkHandler.js";
 import { onGroupParticipantsUpdate } from "./onGroupParticipantsUpdate.js";
 import { aplicarSemPrefixo } from "../utils/noprefix.js";
 import { protegerGrupo } from "../utils/guarda.js";
-
-// 🛡️ Sistema anti-roubo de grupo
 import { vigiarAdmins } from "../utils/roubogp.js";
 
-const GROUP_PARTICIPANT_ADD =
-  WAMessageStubType.GROUP_PARTICIPANT_ADD;
-
-const GROUP_PARTICIPANT_LEAVE =
-  WAMessageStubType.GROUP_PARTICIPANT_LEAVE;
+const GROUP_PARTICIPANT_ADD = WAMessageStubType.GROUP_PARTICIPANT_ADD;
+const GROUP_PARTICIPANT_LEAVE = WAMessageStubType.GROUP_PARTICIPANT_LEAVE;
 
 const isAddOrLeave = [
   GROUP_PARTICIPANT_ADD,
@@ -49,13 +43,9 @@ export async function onMessagesUpsert({
     return;
   }
 
-  // Primeira passagem pelas mensagens
   for (const m of messages) {
-    // 🛡️ Registra e monitora promoções e rebaixamentos
-    // de administradores para o sistema roubogp.
     vigiarAdmins(socket, m);
 
-    // Proteção dos grupos
     if (protegerGrupo(socket, m)) {
       m.__bloqueada = true;
     }
@@ -63,7 +53,6 @@ export async function onMessagesUpsert({
     aplicarSemPrefixo(m);
   }
 
-  // Segunda passagem pelas mensagens
   for (const webMessage of messages) {
     if (webMessage.__bloqueada) continue;
 
@@ -97,23 +86,16 @@ export async function onMessagesUpsert({
         continue;
       }
 
-      if (
-        isAddOrLeave.includes(webMessage.messageStubType)
-      ) {
+      if (isAddOrLeave.includes(webMessage.messageStubType)) {
         let action = "";
 
-        if (
-          webMessage.messageStubType === GROUP_PARTICIPANT_ADD
-        ) {
+        if (webMessage.messageStubType === GROUP_PARTICIPANT_ADD) {
           action = "add";
-        } else if (
-          webMessage.messageStubType === GROUP_PARTICIPANT_LEAVE
-        ) {
+        } else if (webMessage.messageStubType === GROUP_PARTICIPANT_LEAVE) {
           action = "remove";
         }
 
-        const participant =
-          webMessage.messageStubParameters?.[0];
+        const participant = webMessage.messageStubParameters?.[0];
 
         if (!participant) {
           continue;
@@ -148,11 +130,7 @@ export async function onMessagesUpsert({
         )
       ) {
         try {
-          const {
-            id,
-            remoteJid,
-            participant,
-          } = webMessage.key;
+          const { id, remoteJid, participant } = webMessage.key;
 
           const deleteKey = {
             remoteJid,
@@ -225,8 +203,6 @@ export async function onMessagesUpsert({
   }
 }
 
-// Compatibilidade com o import usado em middlewares/index.js
 export {
   onMessagesUpsert as onMessage,
 };
-```
