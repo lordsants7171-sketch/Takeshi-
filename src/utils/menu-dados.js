@@ -116,9 +116,10 @@ export const CATS = {
   } },
   principal: { nome: "PRINCIPAL", emoji: "🚀", subs: {
     figurinhas: { nome: "🖼️ Figurinhas", itens: [
-      ["sticker", "Criar figurinha"], ["stickeraudio", "Figurinha com áudio"], ["attp", "Texto animado em figurinha"],
+      ["sticker", "Criar figurinha"], ["stickeraudio", "Figurinha com áudio", "figsom", "fig"], ["attp", "Texto animado em figurinha"],
       ["ttp", "Texto em figurinha"], ["brat", "Figurinha brat"], ["bratvid", "Figurinha brat animada"],
       ["rename", "Renomear figurinha"], ["togif", "Converter em GIF"], ["toimage", "Converter em imagem"],
+      ["take", "t"],
     ] },
     ferramentas: { nome: "🛠️ Ferramentas", itens: [
       ["cep", "Buscar CEP"], ["ytsearch", "Buscar no YouTube"], ["fakechat", "Criar conversa falsa"],
