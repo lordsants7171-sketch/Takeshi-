@@ -1,7 +1,7 @@
 import { PREFIX } from "../../config.js";
 import * as S from "../../utils/protecao.js";
 
-const NOMES = { antiinvisivel: ["invisivel", "Anti-invisível", "anti-invisivel"], antipagamento: ["pagamento", "Anti-pagamento", "anti-pagamento"], antibypass: ["bypass", "Anti-bypass", "anti-bypass"] };
+const NOMES = { antiinvisivel: ["invisivel", "Anti-invisível", "anti-invisivel"], antipagamento: ["payment", "Anti-payment", "anti-pagamento"], antibypass: ["bypass", "Anti-bypass", "anti-bypass"] };
 const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 // o Takeshi entrega o nome do comando sem hífen (anti-bypass vira antibypass), então comparamos sem hífen
 const chave = (s) => norm(s).replace(/[^a-z0-9]/g, "");
@@ -14,7 +14,7 @@ function status(jid, P) {
 export default {
   name: "seguranca",
   description: "Anti-invisível, anti-pagamento, anti-bypass e lista negra",
-  commands: ["seguranca", "anti-invisivel", "anti-pagamento", "anti-bypass", "add-lista-negra", "rmv-lista-negra", "list-lista-negra", "lista-negra"],
+  commands: ["seguranca", "anti-invisivel", "anti-payment", "anti-bypass", "add-lista-negra", "rmv-lista-negra", "list-lista-negra", "lista-negra"],
   usage: `${PREFIX}anti-invisivel 1 | ${PREFIX}anti-pagamento 1 | ${PREFIX}anti-bypass 1 | ${PREFIX}add-lista-negra | ${PREFIX}rmv-lista-negra 5518999999999 | ${PREFIX}list-lista-negra`,
   handle: async (c) => {
     const P = c.prefix || PREFIX, jid = c.remoteJid;
