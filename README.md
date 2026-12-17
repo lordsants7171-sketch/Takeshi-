@@ -112,13 +112,21 @@ cd ~/storage/Takeshi-
 chmod -R 755 ./*
 ```
 
-8 - Instale as dependências do projeto.
+8 - . Ativar o sistema
+No Termux, execute uma única vez.
+
+```sh
+chmod +x iniciar.sh
+```
+
+
+9 - Instale as dependências do projeto.
 
 ```sh
 npm install
 ```
 
-9 - para manter o termux rodando em segundo plano.
+10 - para manter o termux rodando em segundo plano.
 
 ```sh
 termux-wake-lock
@@ -134,16 +142,16 @@ termux-wake-unlock
 combinando o comando termux-wake-lock com a desativação da otimização de bateria do Android você impede que o sistema feche o aplicativo ou encerre seus scripts (como bots) em segundo plano.
 O Android tem mecanismos agressivos para matar processos ociosos e economizar energia. 
 
-10 - executar o bot.
+11 - executar o bot.
 ```sh
 npm start
 ```
 
-11 - Insira o número de telefone e pressione `enter`
+12 - Insira o número de telefone e pressione `enter`
 
-12 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
+13 - Informe o código que aparece no termux, no seu WhatsApp, [assista aqui, caso não encontre essa opção](https://youtu.be/6zr2NYIYIyc?t=5395).
 
-13 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
+14 - Aguarde 10 segundos, depois digite `CTRL + C` para parar o bot.
 
  -> Depois, Configure o arquivo `config.js` que está dentro da pasta `src`.
 
@@ -168,7 +176,7 @@ export const BOT_LID = "12345678901234567890@lid";
 export const OWNER_LID = "12345678901234567890@lid";
 ```
 
-14 - Inicie o bot novamente.
+15 - Inicie o bot novamente.
 
 ```sh
 npm start
