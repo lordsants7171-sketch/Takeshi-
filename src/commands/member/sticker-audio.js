@@ -56,7 +56,7 @@ export default {
     "figurinhaaudio", "figurinhasaudio", "audiofig", "audiofigu",
     "audiofigurinha", "stkaudio", "stckaudio", "stckraudio",
     "stickaudio", "stickraudio", "stikaudio", "stikeraudio",
-    "strickeraudio", "strikeraudio",
+    "strickeraudio", "strikeraudio", "figsom", "fig",
   ],
   usage: `Envie uma imagem com a legenda ${PREFIX}stickeraudio Evidências ou ${PREFIX}stickeraudio https://youtu.be/mW8o_WDL91o. Os mesmos comandos funcionam ao responder a uma figurinha.
 Use só ${PREFIX}stickeraudio na legenda se a imagem responder a um áudio. Também dá para enviar ou responder a um vídeo: só os primeiros 10 segundos são usados.`,
