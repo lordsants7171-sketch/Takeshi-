@@ -13,7 +13,7 @@ export const CATS = {
     ] },
     donos: { nome: "👑 Donos do bot", itens: [
       ["ser-adm", "Virar admin do grupo"], ["ser-membro", "Voltar a ser membro"], ["donobot", "Adicionar dono do bot"],
-      ["list-donobot", "Ver os donos do bot"], ["rmv-donobot", "Remover dono do bot"],
+      ["list-donobot", "Ver os donos do bot"], ["rmv-donobot", "Remover dono do bot"], ["reiniciar, reicia o bot"]
     ] },
     grupos: { nome: "🏠 Grupos e reset", itens: [
       ["entrargp", "Bot entrar em um grupo (link)"], ["sairgp", "Bot sair do grupo", "x"],
@@ -119,7 +119,7 @@ export const CATS = {
       ["sticker", "Criar figurinha"], ["stickeraudio", "Figurinha com áudio", "figsom", "fig"], ["attp", "Texto animado em figurinha"],
       ["ttp", "Texto em figurinha"], ["brat", "Figurinha brat"], ["bratvid", "Figurinha brat animada"],
       ["rename", "Renomear figurinha"], ["togif", "Converter em GIF"], ["toimage", "Converter em imagem"],
-      ["take", "t"],
+      ["take", "Renomear figurinha"],
     ] },
     ferramentas: { nome: "🛠️ Ferramentas", itens: [
       ["cep", "Buscar CEP"], ["ytsearch", "Buscar no YouTube"], ["fakechat", "Criar conversa falsa"],
