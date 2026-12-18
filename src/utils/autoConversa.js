@@ -170,14 +170,10 @@ export function chamouOBot(mensagem) {
 // DETECTAR PEDIDOS DIRETOS DO GARTIC
 // ========================================
 
-function detectarPedidoGartic(mensagem, comandos) {
+function detectarPedidoGartic(mensagem) {
   const texto = normalizar(mensagem);
 
-  const garticExiste = comandos.some(
-    (item) => normalizar(item) === "gartic",
-  );
-
-  if (!garticExiste || !/\bgartic\b/.test(texto)) {
+  if (!/\bgartic\b/.test(texto)) {
     return null;
   }
 
@@ -187,7 +183,7 @@ function detectarPedidoGartic(mensagem, comandos) {
   const ligar =
     /\b(ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/;
 
-  // Evita interpretar "não ativa" como pedido para ligar.
+  // Não interpreta uma frase negativa como pedido de ativação.
   if (
     /\bnao\s+(?:ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/.test(texto)
   ) {
@@ -244,12 +240,9 @@ export async function consultarAutoConversa(entrada) {
     };
   }
 
-  // Primeiro verifica pedidos diretos do Gartic.
-  // Assim, a execução não depende da interpretação da Gemini.
-  const pedidoGartic = detectarPedidoGartic(
-    mensagem,
-    comandos,
-  );
+  // Detecta o Gartic antes de consultar a Gemini.
+  // Não depende de o comando estar entre os 300 primeiros.
+  const pedidoGartic = detectarPedidoGartic(mensagem);
 
   if (pedidoGartic) {
     return pedidoGartic;
@@ -360,7 +353,7 @@ Formato para comando:
     }
 
     if (
-      [503, 502, 504].includes(resposta.status) &&
+      [502, 503, 504].includes(resposta.status) &&
       tentativa < maxTentativas
     ) {
       const espera = tentativa * 2000;
