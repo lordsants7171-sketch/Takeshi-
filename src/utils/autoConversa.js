@@ -16,11 +16,7 @@ function criarBanco() {
   if (!fs.existsSync(DATABASE_FILE)) {
     fs.writeFileSync(
       DATABASE_FILE,
-      JSON.stringify(
-        { grupos: [], geminiApiKey: "" },
-        null,
-        2,
-      ),
+      JSON.stringify({ grupos: [], geminiApiKey: "" }, null, 2),
     );
   }
 }
@@ -29,9 +25,7 @@ function lerBanco() {
   criarBanco();
 
   try {
-    const dados = JSON.parse(
-      fs.readFileSync(DATABASE_FILE, "utf8"),
-    );
+    const dados = JSON.parse(fs.readFileSync(DATABASE_FILE, "utf8"));
 
     return {
       ...dados,
@@ -39,20 +33,13 @@ function lerBanco() {
       geminiApiKey: String(dados.geminiApiKey || ""),
     };
   } catch {
-    return {
-      grupos: [],
-      geminiApiKey: "",
-    };
+    return { grupos: [], geminiApiKey: "" };
   }
 }
 
 function salvarBanco(dados) {
   criarBanco();
-
-  fs.writeFileSync(
-    DATABASE_FILE,
-    JSON.stringify(dados, null, 2),
-  );
+  fs.writeFileSync(DATABASE_FILE, JSON.stringify(dados, null, 2));
 }
 
 function normalizar(texto) {
@@ -100,10 +87,7 @@ export function deactivateAutoConversaGroup(groupJid) {
   const banco = lerBanco();
   const quantidadeAnterior = banco.grupos.length;
 
-  banco.grupos = banco.grupos.filter(
-    (id) => id !== groupJid,
-  );
-
+  banco.grupos = banco.grupos.filter((id) => id !== groupJid);
   salvarBanco(banco);
 
   return quantidadeAnterior !== banco.grupos.length;
@@ -122,7 +106,6 @@ export function salvarGeminiApiKey(apiKey) {
 
   const banco = lerBanco();
   banco.geminiApiKey = chave;
-
   salvarBanco(banco);
 
   return true;
@@ -130,7 +113,6 @@ export function salvarGeminiApiKey(apiKey) {
 
 export function obterGeminiApiKey() {
   const banco = lerBanco();
-
   return banco.geminiApiKey || process.env.GEMINI_API_KEY || "";
 }
 
@@ -156,9 +138,7 @@ export function chamouOBot(mensagem) {
 
   return nomes.some((nome) => {
     const regex = new RegExp(
-      "(^|[^a-z0-9])" +
-      escaparRegex(nome) +
-      "([^a-z0-9]|$)",
+      "(^|[^a-z0-9])" + escaparRegex(nome) + "([^a-z0-9]|$)",
       "i",
     );
 
@@ -167,15 +147,13 @@ export function chamouOBot(mensagem) {
 }
 
 // ========================================
-// DETECTAR PEDIDOS DIRETOS DO GARTIC
+// DETECTAR PEDIDOS DO GARTIC
 // ========================================
 
 function detectarPedidoGartic(mensagem) {
   const texto = normalizar(mensagem);
 
-  if (!/\bgartic\b/.test(texto)) {
-    return null;
-  }
+  if (!/\bgartic\b/.test(texto)) return null;
 
   const desligar =
     /\b(desativa|desative|desativar|desligar|desliga|desligue|parar|pare|encerra|encerre|encerrar)\b/;
@@ -183,7 +161,6 @@ function detectarPedidoGartic(mensagem) {
   const ligar =
     /\b(ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/;
 
-  // Não interpreta uma frase negativa como pedido de ativação.
   if (
     /\bnao\s+(?:ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/.test(texto)
   ) {
@@ -210,18 +187,50 @@ function detectarPedidoGartic(mensagem) {
 }
 
 // ========================================
+// DETECTAR PEDIDOS DO LINK DO GRUPO
+// ========================================
+
+export function pediuLinkDoGrupo(mensagem) {
+  const texto = normalizar(mensagem);
+
+  if (!texto) return false;
+
+  // Evita executar quando a pessoa está negando o pedido.
+  if (
+    /\b(nao|nunca)\s+(manda|envia|passa|compartilha|quero|preciso|me da|me passa)\b/.test(texto)
+  ) {
+    return false;
+  }
+
+  const mencionaLinkOuConvite =
+    /\b(link|convite|convite|url)\b/.test(texto);
+
+  if (!mencionaLinkOuConvite) return false;
+
+  const contextoGrupo =
+    /\b(grupo|gp|grupinho|daqui|desse grupo|deste grupo|convidar|adicionar|entrar|participar)\b/.test(texto);
+
+  const pedidoDireto =
+    /\b(manda|mande|mandar|envia|envie|enviar|passa|passe|passar|compartilha|compartilhe|compartilhar|quero|preciso|me da|me de|me passa|me envia|qual|como consigo|como pego)\b/.test(texto);
+
+  return contextoGrupo || pedidoDireto;
+}
+
+function detectarPedidoLinkGrupo(mensagem) {
+  if (!pediuLinkDoGrupo(mensagem)) return null;
+
+  return {
+    tipo: "comando",
+    comando: "linkgrupo",
+    argumentos: [],
+  };
+}
+
+// ========================================
 // CONSULTAR GEMINI
 // ========================================
 
 export async function consultarAutoConversa(entrada) {
-  const apiKey = obterGeminiApiKey();
-
-  if (!apiKey) {
-    throw new Error(
-      "API Gemini não configurada. Use /set-api-gemini SUA_CHAVE.",
-    );
-  }
-
   const mensagem = typeof entrada === "string"
     ? entrada
     : String(entrada?.mensagem || "");
@@ -240,12 +249,21 @@ export async function consultarAutoConversa(entrada) {
     };
   }
 
-  // Detecta o Gartic antes de consultar a Gemini.
-  // Não depende de o comando estar entre os 300 primeiros.
+  // Detectores diretos: não precisam consultar a Gemini nem de API.
+  const pedidoLink = detectarPedidoLinkGrupo(mensagem);
+
+  if (pedidoLink) return pedidoLink;
+
   const pedidoGartic = detectarPedidoGartic(mensagem);
 
-  if (pedidoGartic) {
-    return pedidoGartic;
+  if (pedidoGartic) return pedidoGartic;
+
+  const apiKey = obterGeminiApiKey();
+
+  if (!apiKey) {
+    throw new Error(
+      "API Gemini não configurada. Use /set-api-gemini SUA_CHAVE.",
+    );
   }
 
   const nomeBot = BOT_NAME || "Takeshi";
@@ -270,6 +288,7 @@ REGRAS IMPORTANTES:
 - Pedidos como "desative", "desativa", "desligue" ou "desliga" indicam desativação.
 - Para ligar o Gartic, use o comando "gartic" com argumento "1".
 - Para desligar o Gartic, use o comando "gartic" com argumento "0".
+- Para pedidos claros do link do grupo, o comando correto é "linkgrupo".
 - Se não tiver certeza de qual comando usar, responda como conversa normal.
 - Não diga que executou algo.
 - Não invente resultados de comandos.
@@ -298,8 +317,7 @@ Formato para comando:
 }
 `;
 
-  const modelo =
-    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const modelo = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const url =
     "https://generativelanguage.googleapis.com/v1beta/models/" +
@@ -308,10 +326,6 @@ Formato para comando:
 
   let resposta;
   let dados;
-
-  // ========================================
-  // TENTATIVAS AUTOMÁTICAS EM ERROS TEMPORÁRIOS
-  // ========================================
 
   const maxTentativas = 3;
 
@@ -327,11 +341,7 @@ Formato para comando:
           contents: [
             {
               role: "user",
-              parts: [
-                {
-                  text: instrucao,
-                },
-              ],
+              parts: [{ text: instrucao }],
             },
           ],
           generationConfig: {
@@ -356,10 +366,8 @@ Formato para comando:
       [502, 503, 504].includes(resposta.status) &&
       tentativa < maxTentativas
     ) {
-      const espera = tentativa * 2000;
-
       await new Promise((resolve) => {
-        setTimeout(resolve, espera);
+        setTimeout(resolve, tentativa * 2000);
       });
 
       continue;
@@ -383,12 +391,9 @@ Formato para comando:
 
     if (!resposta.ok) {
       const mensagemErro =
-        dados?.error?.message ||
-        "Erro HTTP " + resposta.status;
+        dados?.error?.message || "Erro HTTP " + resposta.status;
 
-      const erroGemini = new Error(
-        "Gemini: " + mensagemErro,
-      );
+      const erroGemini = new Error("Gemini: " + mensagemErro);
 
       erroGemini.response = {
         status: resposta.status,
@@ -400,10 +405,6 @@ Formato para comando:
 
     break;
   }
-
-  // ========================================
-  // VERIFICAR RESPOSTA
-  // ========================================
 
   if (dados?.promptFeedback?.blockReason) {
     throw new Error(
@@ -419,8 +420,7 @@ Formato para comando:
 
   if (!texto) {
     const motivo =
-      dados?.candidates?.[0]?.finishReason ||
-      "Motivo não informado";
+      dados?.candidates?.[0]?.finishReason || "Motivo não informado";
 
     throw new Error(
       "O Gemini retornou uma resposta vazia. Motivo: " + motivo,
@@ -477,7 +477,6 @@ Formato para comando:
 
   return {
     tipo: "conversa",
-    resposta:
-      "Não consegui entender direito. Pode explicar novamente?",
+    resposta: "Não consegui entender direito. Pode explicar novamente?",
   };
 }
