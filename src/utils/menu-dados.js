@@ -64,6 +64,7 @@ export const CATS = {
       ["abrir", "Abrir o grupo"], ["fechar", "Fechar o grupo"], 
       ["hidetag", "Marcar todos (oculto)"], ["delete", "Apagar mensagem"], ["revelar", "Revelar mídia"],
       ["limparchat", "Limpar o chat", "x"], ["exit", "Bot sair do grupo", "tx"],
+      ["aceitar", "aceitar pedido de entrada"], [ "recusar", "recusar pedido de enttada"],
     ] },
     membros: { nome: "👥 Membros", itens: [
       ["ban", "Banir membro"], ["mute", "Silenciar membro"], ["unmute", "Tirar silêncio"],
