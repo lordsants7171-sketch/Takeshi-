@@ -45,6 +45,7 @@ import {
   chamouOBot,
   consultarAutoConversa,
   isActiveAutoConversaGroup,
+  pediuLinkDoGrupo,
 } from "./autoConversa.js";
 
 import { errorLog } from "./logger.js";
@@ -620,14 +621,15 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       }
 
       // AUTO-CONVERSA COM GEMINI
-      // Responde quando mencionam o bot OU respondem
-      // diretamente a uma mensagem enviada pelo bot.
+      // Responde quando mencionam o bot, respondem a uma
+      // mensagem dele ou pedem diretamente o link do grupo.
       if (
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
         (
           chamouOBot(fullMessage) ||
-          respondeuMensagemDoBot(webMessage, socket)
+          respondeuMensagemDoBot(webMessage, socket) ||
+          pediuLinkDoGrupo(fullMessage)
         )
       ) {
         try {
