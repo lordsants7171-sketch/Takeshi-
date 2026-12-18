@@ -43,7 +43,43 @@ import {
 
 import { errorLog } from "./logger.js";
 
-// Cache dos comandos disponíveis
+// ========================================
+// DETECÇÃO DE PERGUNTAS SOBRE O PREFIXO
+// ========================================
+
+function normalizarTexto(texto) {
+  return String(texto || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[!?.,;:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function pediuPrefixo(texto) {
+  const t = normalizarTexto(texto);
+
+  const padroes = [
+    /^prefixo$/,
+    /^qual (?:e )?(?:o )?prefixo(?: do bot)?$/,
+    /^qual (?:e )?(?:o )?prefixo do bot$/,
+    /^qual prefixo (?:eu )?(?:uso|utilizo)$/,
+    /^me (?:diz|fala|informa|passa|manda|mostra) (?:qual e )?(?:o )?prefixo$/,
+    /^(?:diz|fala|informa|passa|manda|mostra) (?:pra mim )?(?:qual e )?(?:o )?prefixo$/,
+    /^alguem sabe (?:qual e )?(?:o )?prefixo$/,
+    /^como (?:descubro|vejo|sei) (?:qual e )?(?:o )?prefixo$/,
+    /^qual e o prefixo que o bot usa$/,
+    /^qual prefixo do bot$/,
+  ];
+
+  return padroes.some((regex) => regex.test(t));
+}
+
+// ========================================
+// CATÁLOGO DE COMANDOS
+// ========================================
+
 let catalogoComandos = null;
 
 async function obterCatalogoComandos() {
@@ -84,7 +120,10 @@ async function obterCatalogoComandos() {
   return catalogoComandos;
 }
 
-// Calcula a diferença entre duas palavras
+// ========================================
+// DISTÂNCIA ENTRE PALAVRAS
+// ========================================
+
 function distanciaTexto(a, b) {
   const matriz = Array.from(
     { length: a.length + 1 },
@@ -114,7 +153,10 @@ function distanciaTexto(a, b) {
   return matriz[a.length][b.length];
 }
 
-// Procura comandos parecidos
+// ========================================
+// COMANDOS SEMELHANTES
+// ========================================
+
 async function encontrarComandosParecidos(nomeDigitado) {
   const procurado = formatCommand(nomeDigitado);
 
@@ -174,7 +216,10 @@ async function encontrarComandosParecidos(nomeDigitado) {
   return unicos;
 }
 
-// Resposta para comandos inexistentes
+// ========================================
+// RESPOSTA DE COMANDO NÃO ENCONTRADO
+// ========================================
+
 async function responderComandoInexistente({
   commandName,
   groupPrefix,
@@ -204,6 +249,10 @@ async function responderComandoInexistente({
   await sendWarningReply(mensagem);
 }
 
+// ========================================
+// DIRECIONADOR PRINCIPAL
+// ========================================
+
 /**
  * @param {CommandHandleProps} paramsHandler
  * @param {number} startProcess
@@ -225,6 +274,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   const activeGroup = isActiveGroup(remoteJid);
 
+  // ANTI-LINK
   if (
     activeGroup &&
     isActiveAntiLinkGroup(remoteJid) &&
@@ -258,6 +308,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   let resolvedCommand;
 
+  // FIGURINHA AUTOMÁTICA
   if (
     activeGroup &&
     isActiveAutoStickerGroup(remoteJid)
@@ -287,6 +338,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   const groupPrefix = getPrefix(remoteJid);
 
+  // GRUPOS ATIVOS
   if (activeGroup) {
     if (!verifyPrefix(prefix, remoteJid)) {
       if (isActiveAutoResponderGroup(remoteJid)) {
@@ -297,11 +349,14 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         }
       }
 
-      if (fullMessage.toLocaleLowerCase().includes("prefixo")) {
+      // Só responde quando for uma pergunta direta sobre o prefixo
+      if (pediuPrefixo(fullMessage)) {
         await sendReact(BOT_EMOJI);
 
         await sendReply(
-          `*O padrão é:* ${groupPrefix}\nUse *${groupPrefix}menubot para abrir o menu interativo e ver os comandos disponíveis!*`,
+          `🤖 *PREFIXO DO BOT*\n\n` +
+          `Meu prefixo atual é: *${groupPrefix}*\n\n` +
+          `Use *${groupPrefix}menubot* para abrir o menu de comandos.`,
         );
       }
 
@@ -338,6 +393,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     }
   }
 
+  // GRUPOS DESATIVADOS
   if (!isBotOwner({ userLid }) && !activeGroup) {
     if (
       verifyPrefix(prefix, remoteJid) &&
@@ -395,6 +451,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     return;
   }
 
+  // EXECUÇÃO DO COMANDO
   try {
     await command.handle({
       ...paramsHandler,
