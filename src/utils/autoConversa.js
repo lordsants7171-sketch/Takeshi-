@@ -1,4 +1,3 @@
-
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -244,8 +243,9 @@ Formato para comando:
 }
 `;
 
+  // MODELO ATUALIZADO
   const modelo =
-    process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const url =
     "https://generativelanguage.googleapis.com/v1beta/models/" +
