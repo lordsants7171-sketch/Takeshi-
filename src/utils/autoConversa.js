@@ -38,7 +38,7 @@ function lerBanco() {
       grupos: Array.isArray(dados.grupos) ? dados.grupos : [],
       geminiApiKey: String(dados.geminiApiKey || ""),
     };
-  } catch (error) {
+  } catch {
     return {
       grupos: [],
       geminiApiKey: "",
@@ -167,6 +167,53 @@ export function chamouOBot(mensagem) {
 }
 
 // ========================================
+// DETECTAR PEDIDOS DIRETOS DO GARTIC
+// ========================================
+
+function detectarPedidoGartic(mensagem, comandos) {
+  const texto = normalizar(mensagem);
+
+  const garticExiste = comandos.some(
+    (item) => normalizar(item) === "gartic",
+  );
+
+  if (!garticExiste || !/\bgartic\b/.test(texto)) {
+    return null;
+  }
+
+  const desligar =
+    /\b(desativa|desative|desativar|desligar|desliga|desligue|parar|pare|encerra|encerre|encerrar)\b/;
+
+  const ligar =
+    /\b(ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/;
+
+  // Evita interpretar "não ativa" como pedido para ligar.
+  if (
+    /\bnao\s+(?:ativa|ative|ativar|liga|ligue|ligar|inicia|inicie|iniciar)\b/.test(texto)
+  ) {
+    return null;
+  }
+
+  if (desligar.test(texto)) {
+    return {
+      tipo: "comando",
+      comando: "gartic",
+      argumentos: ["0"],
+    };
+  }
+
+  if (ligar.test(texto)) {
+    return {
+      tipo: "comando",
+      comando: "gartic",
+      argumentos: ["1"],
+    };
+  }
+
+  return null;
+}
+
+// ========================================
 // CONSULTAR GEMINI
 // ========================================
 
@@ -197,6 +244,17 @@ export async function consultarAutoConversa(entrada) {
     };
   }
 
+  // Primeiro verifica pedidos diretos do Gartic.
+  // Assim, a execução não depende da interpretação da Gemini.
+  const pedidoGartic = detectarPedidoGartic(
+    mensagem,
+    comandos,
+  );
+
+  if (pedidoGartic) {
+    return pedidoGartic;
+  }
+
   const nomeBot = BOT_NAME || "Takeshi";
 
   const instrucao = `
@@ -215,6 +273,10 @@ REGRAS IMPORTANTES:
 - Nunca invente nomes de comandos.
 - Nunca invente argumentos.
 - Não execute comandos quando a pessoa estiver apenas mencionando uma função.
+- Pedidos como "ative", "ativa", "ligue", "liga" ou "inicie" indicam ativação quando acompanhados de um comando.
+- Pedidos como "desative", "desativa", "desligue" ou "desliga" indicam desativação.
+- Para ligar o Gartic, use o comando "gartic" com argumento "1".
+- Para desligar o Gartic, use o comando "gartic" com argumento "0".
 - Se não tiver certeza de qual comando usar, responda como conversa normal.
 - Não diga que executou algo.
 - Não invente resultados de comandos.
@@ -243,7 +305,6 @@ Formato para comando:
 }
 `;
 
-  // MODELO ATUALIZADO
   const modelo =
     process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
@@ -253,77 +314,103 @@ Formato para comando:
     ":generateContent";
 
   let resposta;
-
-  try {
-    resposta = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: instrucao,
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 700,
-          responseMimeType: "application/json",
-        },
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-  } catch (error) {
-    const erroRede = new Error(
-      "Falha ao conectar com a API Gemini: " +
-      (error?.message || String(error)),
-    );
-
-    erroRede.cause = error;
-    throw erroRede;
-  }
-
   let dados;
 
-  try {
-    dados = await resposta.json();
-  } catch (error) {
-    const erroResposta = new Error(
-      "A API Gemini retornou uma resposta que não é JSON válido.",
-    );
+  // ========================================
+  // TENTATIVAS AUTOMÁTICAS EM ERROS TEMPORÁRIOS
+  // ========================================
 
-    erroResposta.response = {
-      status: resposta.status,
-      data: null,
-    };
+  const maxTentativas = 3;
 
-    erroResposta.cause = error;
-    throw erroResposta;
+  for (let tentativa = 1; tentativa <= maxTentativas; tentativa++) {
+    try {
+      resposta = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: instrucao,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 700,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+    } catch (error) {
+      const erroRede = new Error(
+        "Falha ao conectar com a API Gemini: " +
+        (error?.message || String(error)),
+      );
+
+      erroRede.cause = error;
+      throw erroRede;
+    }
+
+    if (
+      [503, 502, 504].includes(resposta.status) &&
+      tentativa < maxTentativas
+    ) {
+      const espera = tentativa * 2000;
+
+      await new Promise((resolve) => {
+        setTimeout(resolve, espera);
+      });
+
+      continue;
+    }
+
+    try {
+      dados = await resposta.json();
+    } catch (error) {
+      const erroResposta = new Error(
+        "A API Gemini retornou uma resposta que não é JSON válido.",
+      );
+
+      erroResposta.response = {
+        status: resposta.status,
+        data: null,
+      };
+
+      erroResposta.cause = error;
+      throw erroResposta;
+    }
+
+    if (!resposta.ok) {
+      const mensagemErro =
+        dados?.error?.message ||
+        "Erro HTTP " + resposta.status;
+
+      const erroGemini = new Error(
+        "Gemini: " + mensagemErro,
+      );
+
+      erroGemini.response = {
+        status: resposta.status,
+        data: dados,
+      };
+
+      throw erroGemini;
+    }
+
+    break;
   }
 
-  if (!resposta.ok) {
-    const mensagemErro =
-      dados?.error?.message ||
-      "Erro HTTP " + resposta.status;
-
-    const erroGemini = new Error(
-      "Gemini: " + mensagemErro,
-    );
-
-    erroGemini.response = {
-      status: resposta.status,
-      data: dados,
-    };
-
-    throw erroGemini;
-  }
+  // ========================================
+  // VERIFICAR RESPOSTA
+  // ========================================
 
   if (dados?.promptFeedback?.blockReason) {
     throw new Error(
