@@ -1,4 +1,4 @@
-js
+
 import fs from "node:fs";
 import path from "node:path";
 import { exec } from "child_process";
@@ -78,14 +78,12 @@ export default {
     let workDir = null;
 
     try {
-      // Baixa a figurinha original.
       inputPath = await downloadSticker(webMessage, getRandomName());
 
       if (!inputPath || !fs.existsSync(inputPath)) {
         throw new Error("Não foi possível baixar a figurinha.");
       }
 
-      // Confere se a figurinha realmente possui animação.
       const animated = await isAnimatedSticker(inputPath);
 
       if (!animated) {
@@ -94,7 +92,6 @@ export default {
         );
       }
 
-      // Cria uma pasta temporária exclusiva para esta operação.
       await fs.promises.mkdir(TEMP_DIR, { recursive: true });
 
       workDir = path.resolve(
@@ -106,8 +103,6 @@ export default {
 
       const framePattern = path.join(workDir, "frame_%04d.png");
 
-      // Extrai os quadros da animação.
-      // São usados até 10 quadros por segundo, com limite de 100 quadros.
       const extractCommand =
         `ffmpeg -y -i ${escaparCaminho(inputPath)} ` +
         `-vf "fps=10,scale=512:512:force_original_aspect_ratio=decrease,` +
@@ -124,10 +119,8 @@ export default {
         throw new Error("Não foi possível extrair os quadros da figurinha.");
       }
 
-      // Remove o fundo de cada quadro individualmente.
       for (let i = 0; i < files.length; i++) {
         const framePath = path.join(workDir, files[i]);
-
         const frameBuffer = await fs.promises.readFile(framePath);
 
         const processedBuffer = await removeBg(
@@ -145,7 +138,6 @@ export default {
         await fs.promises.writeFile(framePath, processedBuffer);
       }
 
-      // Reconstrói os quadros em uma única figurinha WebP animada.
       outputPath = path.join(workDir, "animacao-sem-fundo.webp");
 
       const buildCommand =
@@ -161,7 +153,6 @@ export default {
         throw new Error("Não foi possível reconstruir a figurinha animada.");
       }
 
-      // Adiciona os metadados da figurinha.
       finalStickerPath = await processAnimatedSticker(outputPath, {
         username: getUserName(webMessage, userLid),
         botName: `${BOT_EMOJI} ${BOT_NAME}`,
@@ -174,11 +165,7 @@ export default {
       await sendSuccessReact();
       await sendStickerFromFile(finalStickerPath);
     } catch (error) {
-      console.error(
-        "[REMOVE FIG ANIMADA BG] Erro:",
-        error,
-      );
-
+      console.error("[REMOVE FIG ANIMADA BG] Erro:", error);
       throw error;
     } finally {
       removeFileIfExists(inputPath);
