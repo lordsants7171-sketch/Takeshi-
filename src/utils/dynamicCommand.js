@@ -1,3 +1,4 @@
+
 /**
  * Direcionador
  * de comandos.
@@ -46,6 +47,7 @@ import {
   consultarAutoConversa,
   isActiveAutoConversaGroup,
   pediuLinkDoGrupo,
+  pediuDecisaoSolicitacao,
 } from "./autoConversa.js";
 
 import { errorLog } from "./logger.js";
@@ -622,14 +624,15 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
       // AUTO-CONVERSA COM GEMINI
       // Responde quando mencionam o bot, respondem a uma
-      // mensagem dele ou pedem diretamente o link do grupo.
+      // mensagem dele ou fazem pedidos reconhecidos diretamente.
       if (
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
         (
           chamouOBot(fullMessage) ||
           respondeuMensagemDoBot(webMessage, socket) ||
-          pediuLinkDoGrupo(fullMessage)
+          pediuLinkDoGrupo(fullMessage) ||
+          pediuDecisaoSolicitacao(fullMessage)
         )
       ) {
         try {
