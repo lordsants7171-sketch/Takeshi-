@@ -17,7 +17,11 @@ function criarBanco() {
   if (!fs.existsSync(DATABASE_FILE)) {
     fs.writeFileSync(
       DATABASE_FILE,
-      JSON.stringify({ grupos: [], geminiApiKey: "" }, null, 2),
+      JSON.stringify(
+        { grupos: [], geminiApiKey: "", openaiApiKey: "" },
+        null,
+        2,
+      ),
     );
   }
 }
@@ -32,9 +36,14 @@ function lerBanco() {
       ...dados,
       grupos: Array.isArray(dados.grupos) ? dados.grupos : [],
       geminiApiKey: String(dados.geminiApiKey || ""),
+      openaiApiKey: String(dados.openaiApiKey || ""),
     };
   } catch {
-    return { grupos: [], geminiApiKey: "" };
+    return {
+      grupos: [],
+      geminiApiKey: "",
+      openaiApiKey: "",
+    };
   }
 }
 
@@ -119,6 +128,33 @@ export function obterGeminiApiKey() {
 
 export function temGeminiApiKey() {
   return Boolean(obterGeminiApiKey());
+}
+
+// ========================================
+// API OPENAI
+// ========================================
+
+export function salvarOpenAIApiKey(apiKey) {
+  const chave = String(apiKey || "").trim();
+
+  if (!chave || /\s/.test(chave)) {
+    throw new Error("A chave da API OpenAI é inválida.");
+  }
+
+  const banco = lerBanco();
+  banco.openaiApiKey = chave;
+  salvarBanco(banco);
+
+  return true;
+}
+
+export function obterOpenAIApiKey() {
+  const banco = lerBanco();
+  return banco.openaiApiKey || process.env.OPENAI_API_KEY || "";
+}
+
+export function temOpenAIApiKey() {
+  return Boolean(obterOpenAIApiKey());
 }
 
 // ========================================
@@ -279,103 +315,112 @@ function detectarPedidoSolicitacao(mensagem) {
 }
 
 // ========================================
+// CONSULTAR OPENAI
+// ========================================
+
+async function consultarOpenAI(apiKey, instrucao) {
+  const modelo = process.env.OPENAI_MODEL || "gpt-4o-mini";
+
+  let resposta;
+  let dados;
+
+  const maxTentativas = 3;
+
+  for (let tentativa = 1; tentativa <= maxTentativas; tentativa++) {
+    try {
+      resposta = await fetch(
+        "https://api.openai.com/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: modelo,
+            messages: [
+              {
+                role: "user",
+                content: instrucao,
+              },
+            ],
+            temperature: 0.7,
+            max_tokens: 700,
+            response_format: {
+              type: "json_object",
+            },
+          }),
+          signal: AbortSignal.timeout(30000),
+        },
+      );
+    } catch (error) {
+      const erroRede = new Error(
+        "Falha ao conectar com a API OpenAI: " +
+        (error?.message || String(error)),
+      );
+
+      erroRede.cause = error;
+      throw erroRede;
+    }
+
+    if (
+      [502, 503, 504].includes(resposta.status) &&
+      tentativa < maxTentativas
+    ) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, tentativa * 2000);
+      });
+
+      continue;
+    }
+
+    try {
+      dados = await resposta.json();
+    } catch (error) {
+      const erroResposta = new Error(
+        "A API OpenAI retornou uma resposta que não é JSON válido.",
+      );
+
+      erroResposta.response = {
+        status: resposta.status,
+        data: null,
+      };
+
+      erroResposta.cause = error;
+      throw erroResposta;
+    }
+
+    if (!resposta.ok) {
+      const mensagemErro =
+        dados?.error?.message || "Erro HTTP " + resposta.status;
+
+      const erroOpenAI = new Error("OpenAI: " + mensagemErro);
+
+      erroOpenAI.response = {
+        status: resposta.status,
+        data: dados,
+      };
+
+      throw erroOpenAI;
+    }
+
+    break;
+  }
+
+  const texto = dados?.choices?.[0]?.message?.content?.trim();
+
+  if (!texto) {
+    throw new Error("A OpenAI retornou uma resposta vazia.");
+  }
+
+  return texto;
+}
+
+// ========================================
 // CONSULTAR GEMINI
 // ========================================
 
-export async function consultarAutoConversa(entrada) {
-  const mensagem = typeof entrada === "string"
-    ? entrada
-    : String(entrada?.mensagem || "");
-
-  const comandos = Array.isArray(entrada?.comandos)
-    ? entrada.comandos
-        .map((item) => String(item))
-        .filter(Boolean)
-        .slice(0, 300)
-    : [];
-
-  if (!mensagem.trim()) {
-    return {
-      tipo: "conversa",
-      resposta: "",
-    };
-  }
-
-  // Detectores diretos: não precisam consultar a Gemini nem de API.
-  const pedidoLink = detectarPedidoLinkGrupo(mensagem);
-
-  if (pedidoLink) return pedidoLink;
-
-  const pedidoGartic = detectarPedidoGartic(mensagem);
-
-  if (pedidoGartic) return pedidoGartic;
-
-  const pedidoSolicitacao = detectarPedidoSolicitacao(mensagem);
-
-  if (pedidoSolicitacao) return pedidoSolicitacao;
-
-  const apiKey = obterGeminiApiKey();
-
-  if (!apiKey) {
-    throw new Error(
-      "API Gemini não configurada. Use /set-api-gemini SUA_CHAVE.",
-    );
-  }
-
-  const nomeBot = BOT_NAME || "Takeshi";
-
-  const instrucao = `
-Você é ${nomeBot}, um assistente de WhatsApp que conversa naturalmente em português brasileiro.
-
-INTERPRETAÇÃO DA MENSAGEM:
-
-1. CONVERSA NORMAL:
-Se o usuário estiver conversando, fazendo uma pergunta ou brincando, responda normalmente.
-
-2. EXECUÇÃO DE COMANDO:
-Se o usuário estiver pedindo claramente para executar uma função existente do bot, identifique o comando correto na lista fornecida.
-
-REGRAS IMPORTANTES:
-- Só escolha comandos que existam na lista.
-- Nunca invente nomes de comandos.
-- Nunca invente argumentos.
-- Não execute comandos quando a pessoa estiver apenas mencionando uma função.
-- Pedidos como "ative", "ativa", "ligue", "liga" ou "inicie" indicam ativação quando acompanhados de um comando.
-- Pedidos como "desative", "desativa", "desligue" ou "desliga" indicam desativação.
-- Para ligar o Gartic, use o comando "gartic" com argumento "1".
-- Para desligar o Gartic, use o comando "gartic" com argumento "0".
-- Para pedidos claros do link do grupo, o comando correto é "linkgrupo".
-- Para aprovar solicitações de entrada no grupo, use "aceitar".
-- Para recusar solicitações de entrada no grupo, use "recusar".
-- Não aprove nem recuse solicitações quando o usuário estiver apenas falando sobre elas.
-- Se não tiver certeza de qual comando usar, responda como conversa normal.
-- Não diga que executou algo.
-- Não invente resultados de comandos.
-- Responda em português brasileiro.
-- Seja natural, educado e objetivo.
-
-LISTA DE COMANDOS DISPONÍVEIS:
-${JSON.stringify(comandos)}
-
-MENSAGEM DO USUÁRIO:
-${mensagem}
-
-RETORNE SOMENTE UM JSON VÁLIDO, SEM MARKDOWN.
-
-Formato para conversa:
-{
-  "tipo": "conversa",
-  "resposta": "Sua resposta aqui"
-}
-
-Formato para comando:
-{
-  "tipo": "comando",
-  "comando": "nome-exato-do-comando",
-  "argumentos": []
-}
-`;
-
+async function consultarGemini(apiKey, instrucao) {
   const modelo = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
   const url =
@@ -485,6 +530,113 @@ Formato para comando:
       "O Gemini retornou uma resposta vazia. Motivo: " + motivo,
     );
   }
+
+  return texto;
+}
+
+// ========================================
+// CONSULTAR AUTO-CONVERSA
+// ========================================
+
+export async function consultarAutoConversa(entrada) {
+  const mensagem = typeof entrada === "string"
+    ? entrada
+    : String(entrada?.mensagem || "");
+
+  const comandos = Array.isArray(entrada?.comandos)
+    ? entrada.comandos
+        .map((item) => String(item))
+        .filter(Boolean)
+        .slice(0, 300)
+    : [];
+
+  if (!mensagem.trim()) {
+    return {
+      tipo: "conversa",
+      resposta: "",
+    };
+  }
+
+  // Detectores diretos: não precisam consultar uma API.
+  const pedidoLink = detectarPedidoLinkGrupo(mensagem);
+
+  if (pedidoLink) return pedidoLink;
+
+  const pedidoGartic = detectarPedidoGartic(mensagem);
+
+  if (pedidoGartic) return pedidoGartic;
+
+  const pedidoSolicitacao = detectarPedidoSolicitacao(mensagem);
+
+  if (pedidoSolicitacao) return pedidoSolicitacao;
+
+  const openaiApiKey = obterOpenAIApiKey();
+  const geminiApiKey = obterGeminiApiKey();
+
+  if (!openaiApiKey && !geminiApiKey) {
+    throw new Error(
+      "Nenhuma API de IA configurada. Use /set-api-openai SUA_CHAVE ou /set-api-gemini SUA_CHAVE.",
+    );
+  }
+
+  const nomeBot = BOT_NAME || "Takeshi";
+
+  const instrucao = `
+Você é ${nomeBot}, um assistente de WhatsApp que conversa naturalmente em português brasileiro.
+
+INTERPRETAÇÃO DA MENSAGEM:
+
+1. CONVERSA NORMAL:
+Se o usuário estiver conversando, fazendo uma pergunta ou brincando, responda normalmente.
+
+2. EXECUÇÃO DE COMANDO:
+Se o usuário estiver pedindo claramente para executar uma função existente do bot, identifique o comando correto na lista fornecida.
+
+REGRAS IMPORTANTES:
+- Só escolha comandos que existam na lista.
+- Nunca invente nomes de comandos.
+- Nunca invente argumentos.
+- Não execute comandos quando a pessoa estiver apenas mencionando uma função.
+- Pedidos como "ative", "ativa", "ligue", "liga" ou "inicie" indicam ativação quando acompanhados de um comando.
+- Pedidos como "desative", "desativa", "desligue" ou "desliga" indicam desativação.
+- Para ligar o Gartic, use o comando "gartic" com argumento "1".
+- Para desligar o Gartic, use o comando "gartic" com argumento "0".
+- Para pedidos claros do link do grupo, o comando correto é "linkgrupo".
+- Para aprovar solicitações de entrada no grupo, use "aceitar".
+- Para recusar solicitações de entrada no grupo, use "recusar".
+- Não aprove nem recuse solicitações quando o usuário estiver apenas falando sobre elas.
+- Se não tiver certeza de qual comando usar, responda como conversa normal.
+- Não diga que executou algo.
+- Não invente resultados de comandos.
+- Responda em português brasileiro.
+- Seja natural, educado e objetivo.
+
+LISTA DE COMANDOS DISPONÍVEIS:
+${JSON.stringify(comandos)}
+
+MENSAGEM DO USUÁRIO:
+${mensagem}
+
+RETORNE SOMENTE UM JSON VÁLIDO, SEM MARKDOWN.
+
+Formato para conversa:
+{
+  "tipo": "conversa",
+  "resposta": "Sua resposta aqui"
+}
+
+Formato para comando:
+{
+  "tipo": "comando",
+  "comando": "nome-exato-do-comando",
+  "argumentos": []
+}
+`;
+
+  // Prioriza OpenAI. Se não houver chave, usa Gemini.
+  const texto = openaiApiKey
+    ? await consultarOpenAI(openaiApiKey, instrucao)
+    : await consultarGemini(geminiApiKey, instrucao);
 
   let resultado;
 
