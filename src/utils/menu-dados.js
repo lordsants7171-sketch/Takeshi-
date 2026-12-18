@@ -11,7 +11,8 @@ export const CATS = {
     menu: { nome: "🎞️ Menu e chaves", itens: [
       ["setmenugif", "GIF do menu de texto"], ["set-gif-menubot", "GIF do menu de botões"], ["set-audio-menubot", "Definir o áudio do menu"],
       ["rmv-set-audio-menubot", "Remover o áudio do menu"], ["setlinkertoken", "Definir token do Linker"], ["setspiderapitoken", "Definir token da Spider API"],
-      ["set-api-gemini", "Configurar API do Gemini"],
+      ["set-api-gemini", "Configurar API do Gemini"], 
+      ["set-api-openai", "Configurar API da OpenAI"],
     ] },
     donos: { nome: "👑 Donos do bot", itens: [
       ["ser-adm", "Virar admin do grupo"], ["ser-membro", "Voltar a ser membro"], ["donobot", "Adicionar dono do bot"],
