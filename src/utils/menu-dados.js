@@ -127,6 +127,7 @@ export const CATS = {
       ["cep", "Buscar CEP"], ["ytsearch", "Buscar no YouTube"], ["fakechat", "Criar conversa falsa"],
       ["gerarlink", "Gerar link de imagem"], ["removebg", "Remover fundo da imagem"], ["rawmessage", "Ver mensagem bruta"],
       ["exemplosdemensagens", "Exemplos de mensagens"], ["tomp3", "Converter em MP3"], ["horoscopo", "Horóscopo"],
+      ["remove-fig-animadabg", "Remover fundo de figurinha animada"],
     ] },
     bot: { nome: "🤖 Bot e menus", itens: [
       ["ping", "Testar o bot"], ["info", "Informações do bot"], ["suporte", "Suporte"], 
