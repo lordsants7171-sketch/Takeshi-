@@ -1,3 +1,4 @@
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +39,7 @@ function lerBanco() {
       grupos: Array.isArray(dados.grupos) ? dados.grupos : [],
       geminiApiKey: String(dados.geminiApiKey || ""),
     };
-  } catch {
+  } catch (error) {
     return {
       grupos: [],
       geminiApiKey: "",
@@ -66,6 +67,10 @@ function normalizar(texto) {
 function escaparRegex(texto) {
   return String(texto).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+// ========================================
+// CONTROLE DA AUTO-CONVERSA
+// ========================================
 
 export function isActiveAutoConversaGroup(groupJid) {
   if (!groupJid || !String(groupJid).endsWith("@g.us")) {
@@ -105,6 +110,10 @@ export function deactivateAutoConversaGroup(groupJid) {
   return quantidadeAnterior !== banco.grupos.length;
 }
 
+// ========================================
+// API GEMINI
+// ========================================
+
 export function salvarGeminiApiKey(apiKey) {
   const chave = String(apiKey || "").trim();
 
@@ -114,6 +123,7 @@ export function salvarGeminiApiKey(apiKey) {
 
   const banco = lerBanco();
   banco.geminiApiKey = chave;
+
   salvarBanco(banco);
 
   return true;
@@ -129,6 +139,10 @@ export function temGeminiApiKey() {
   return Boolean(obterGeminiApiKey());
 }
 
+// ========================================
+// DETECTAR MENÇÃO AO BOT
+// ========================================
+
 export function chamouOBot(mensagem) {
   const texto = normalizar(mensagem);
 
@@ -143,7 +157,9 @@ export function chamouOBot(mensagem) {
 
   return nomes.some((nome) => {
     const regex = new RegExp(
-      `(^|[^a-z0-9])${escaparRegex(nome)}([^a-z0-9]|$)`,
+      "(^|[^a-z0-9])" +
+      escaparRegex(nome) +
+      "([^a-z0-9]|$)",
       "i",
     );
 
@@ -151,28 +167,10 @@ export function chamouOBot(mensagem) {
   });
 }
 
-/**
- * Consulta o Gemini.
- *
- * Recebe:
- * {
- *   mensagem: "mensagem do usuário",
- *   comandos: ["menu", "ping", ...]
- * }
- *
- * Retorna:
- * {
- *   tipo: "conversa",
- *   resposta: "..."
- * }
- *
- * OU:
- * {
- *   tipo: "comando",
- *   comando: "nome-do-comando",
- *   argumentos: []
- * }
- */
+// ========================================
+// CONSULTAR GEMINI
+// ========================================
+
 export async function consultarAutoConversa(entrada) {
   const apiKey = obterGeminiApiKey();
 
@@ -205,7 +203,7 @@ export async function consultarAutoConversa(entrada) {
   const instrucao = `
 Você é ${nomeBot}, um assistente de WhatsApp que conversa naturalmente em português brasileiro.
 
-Você deve interpretar a mensagem do usuário e escolher UMA das opções:
+INTERPRETAÇÃO DA MENSAGEM:
 
 1. CONVERSA NORMAL:
 Se o usuário estiver conversando, fazendo uma pergunta ou brincando, responda normalmente.
@@ -223,8 +221,6 @@ REGRAS IMPORTANTES:
 - Não invente resultados de comandos.
 - Responda em português brasileiro.
 - Seja natural, educado e objetivo.
-- Para conversa normal, use o tipo "conversa".
-- Para pedidos claros de comandos, use o tipo "comando".
 
 LISTA DE COMANDOS DISPONÍVEIS:
 ${JSON.stringify(comandos)}
@@ -232,7 +228,7 @@ ${JSON.stringify(comandos)}
 MENSAGEM DO USUÁRIO:
 ${mensagem}
 
-RETORNE SOMENTE UM JSON VÁLIDO, SEM MARKDOWN E SEM BLOCO DE CÓDIGO.
+RETORNE SOMENTE UM JSON VÁLIDO, SEM MARKDOWN.
 
 Formato para conversa:
 {
@@ -252,41 +248,88 @@ Formato para comando:
     process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
   const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(modelo) +
+    ":generateContent";
 
-  const resposta = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: instrucao,
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 700,
-        responseMimeType: "application/json",
+  let resposta;
+
+  try {
+    resposta = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
-    }),
-  });
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: instrucao,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 700,
+          responseMimeType: "application/json",
+        },
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (error) {
+    const erroRede = new Error(
+      "Falha ao conectar com a API Gemini: " +
+      (error?.message || String(error)),
+    );
 
-  const dados = await resposta.json().catch(() => ({}));
+    erroRede.cause = error;
+    throw erroRede;
+  }
+
+  let dados;
+
+  try {
+    dados = await resposta.json();
+  } catch (error) {
+    const erroResposta = new Error(
+      "A API Gemini retornou uma resposta que não é JSON válido.",
+    );
+
+    erroResposta.response = {
+      status: resposta.status,
+      data: null,
+    };
+
+    erroResposta.cause = error;
+    throw erroResposta;
+  }
 
   if (!resposta.ok) {
-    const erro =
+    const mensagemErro =
       dados?.error?.message ||
-      `Erro HTTP ${resposta.status}`;
+      "Erro HTTP " + resposta.status;
 
-    throw new Error(`Gemini: ${erro}`);
+    const erroGemini = new Error(
+      "Gemini: " + mensagemErro,
+    );
+
+    erroGemini.response = {
+      status: resposta.status,
+      data: dados,
+    };
+
+    throw erroGemini;
+  }
+
+  if (dados?.promptFeedback?.blockReason) {
+    throw new Error(
+      "A solicitação foi bloqueada pela Gemini: " +
+      dados.promptFeedback.blockReason,
+    );
   }
 
   const texto = dados?.candidates?.[0]?.content?.parts
@@ -295,24 +338,26 @@ Formato para comando:
     .trim();
 
   if (!texto) {
+    const motivo =
+      dados?.candidates?.[0]?.finishReason ||
+      "Motivo não informado";
+
     throw new Error(
-      "O Gemini retornou uma resposta vazia.",
+      "O Gemini retornou uma resposta vazia. Motivo: " + motivo,
     );
   }
 
   let resultado;
 
   try {
-    resultado = JSON.parse(
-      texto
-        .replace(/^```json\s*/i, "")
-        .replace(/^```\s*/i, "")
-        .replace(/\s*```$/i, "")
-        .trim(),
-    );
+    const textoLimpo = texto
+      .replace(/^```json\s*/i, "")
+      .replace(/^```\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
+
+    resultado = JSON.parse(textoLimpo);
   } catch {
-    // Se o modelo devolver texto fora do JSON,
-    // trata como conversa normal.
     return {
       tipo: "conversa",
       resposta: texto,
@@ -336,7 +381,8 @@ Formato para comando:
     if (!comandoExiste) {
       return {
         tipo: "conversa",
-        resposta: "Não consegui identificar essa função. Pode explicar de outra maneira?",
+        resposta:
+          "Não consegui identificar essa função. Pode explicar de outra maneira?",
       };
     }
 
@@ -351,6 +397,7 @@ Formato para comando:
 
   return {
     tipo: "conversa",
-    resposta: "Não consegui entender direito. Pode explicar novamente?",
+    resposta:
+      "Não consegui entender direito. Pode explicar novamente?",
   };
 }
