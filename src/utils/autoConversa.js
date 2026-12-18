@@ -1,3 +1,4 @@
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -195,7 +196,6 @@ export function pediuLinkDoGrupo(mensagem) {
 
   if (!texto) return false;
 
-  // Evita executar quando a pessoa está negando o pedido.
   if (
     /\b(nao|nunca)\s+(manda|envia|passa|compartilha|quero|preciso|me da|me passa)\b/.test(texto)
   ) {
@@ -203,7 +203,7 @@ export function pediuLinkDoGrupo(mensagem) {
   }
 
   const mencionaLinkOuConvite =
-    /\b(link|convite|convite|url)\b/.test(texto);
+    /\b(link|convite|url)\b/.test(texto);
 
   if (!mencionaLinkOuConvite) return false;
 
@@ -224,6 +224,58 @@ function detectarPedidoLinkGrupo(mensagem) {
     comando: "linkgrupo",
     argumentos: [],
   };
+}
+
+// ========================================
+// DETECTAR SOLICITAÇÕES DE ENTRADA
+// ========================================
+
+export function pediuDecisaoSolicitacao(mensagem) {
+  const texto = normalizar(mensagem);
+
+  if (!texto) return false;
+
+  const mencionaSolicitacao =
+    /\b(solicitacao|solicitacoes|pedido de entrada|pedidos de entrada|pedido para entrar|pedidos para entrar|entrada no grupo|entrar no grupo)\b/.test(texto);
+
+  const mencionaAcao =
+    /\b(aceita|aceitar|aceite|aprove|aprova|aprovar|aprovei|libera|liberar|recusa|recusar|recuse|rejeita|rejeitar|rejeite|nega|negar|negue)\b/.test(texto);
+
+  return mencionaSolicitacao && mencionaAcao;
+}
+
+function detectarPedidoSolicitacao(mensagem) {
+  const texto = normalizar(mensagem);
+
+  if (!pediuDecisaoSolicitacao(texto)) return null;
+
+  const recusar =
+    /\b(recusa|recusar|recuse|rejeita|rejeitar|rejeite|nega|negar|negue)\b/;
+
+  const aceitar =
+    /\b(aceita|aceitar|aceite|aprove|aprova|aprovar|aprovei|libera|liberar)\b/;
+
+  if (recusar.test(texto) && aceitar.test(texto)) {
+    return null;
+  }
+
+  if (recusar.test(texto)) {
+    return {
+      tipo: "comando",
+      comando: "recusar",
+      argumentos: [],
+    };
+  }
+
+  if (aceitar.test(texto)) {
+    return {
+      tipo: "comando",
+      comando: "aceitar",
+      argumentos: [],
+    };
+  }
+
+  return null;
 }
 
 // ========================================
@@ -258,6 +310,10 @@ export async function consultarAutoConversa(entrada) {
 
   if (pedidoGartic) return pedidoGartic;
 
+  const pedidoSolicitacao = detectarPedidoSolicitacao(mensagem);
+
+  if (pedidoSolicitacao) return pedidoSolicitacao;
+
   const apiKey = obterGeminiApiKey();
 
   if (!apiKey) {
@@ -289,6 +345,9 @@ REGRAS IMPORTANTES:
 - Para ligar o Gartic, use o comando "gartic" com argumento "1".
 - Para desligar o Gartic, use o comando "gartic" com argumento "0".
 - Para pedidos claros do link do grupo, o comando correto é "linkgrupo".
+- Para aprovar solicitações de entrada no grupo, use "aceitar".
+- Para recusar solicitações de entrada no grupo, use "recusar".
+- Não aprove nem recuse solicitações quando o usuário estiver apenas falando sobre elas.
 - Se não tiver certeza de qual comando usar, responda como conversa normal.
 - Não diga que executou algo.
 - Não invente resultados de comandos.
