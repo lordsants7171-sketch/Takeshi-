@@ -41,6 +41,12 @@ import {
   formatCommand,
 } from "./index.js";
 
+import {
+  chamouOBot,
+  consultarAutoConversa,
+  isActiveAutoConversaGroup,
+} from "./autoConversa.js";
+
 import { errorLog } from "./logger.js";
 
 // ========================================
@@ -250,6 +256,160 @@ async function responderComandoInexistente({
 }
 
 // ========================================
+// EXECUÇÃO DE COMANDO SOLICITADO PELA IA
+// ========================================
+
+async function executarComandoPelaIA({
+  resultado,
+  paramsHandler,
+  startProcess,
+  groupPrefix,
+}) {
+  const {
+    remoteJid,
+    userLid,
+    socket,
+    sendReply,
+  } = paramsHandler;
+
+  const catalogo = await obterCatalogoComandos();
+
+  const aliasSolicitado = formatCommand(resultado.comando);
+
+  const aliasEncontrado = catalogo.find(
+    (item) => item.normalizado === aliasSolicitado,
+  );
+
+  if (!aliasEncontrado) {
+    await sendReply(
+      "Não encontrei esse comando no meu sistema. Confira o menu de comandos.",
+    );
+
+    return;
+  }
+
+  const comandoIA = await findCommandImport(aliasEncontrado.nome);
+
+  const tipoIA = comandoIA?.type;
+  const comandoEncontrado = comandoIA?.command;
+
+  if (
+    !hasTypeAndCommand({
+      type: tipoIA,
+      command: comandoEncontrado,
+    })
+  ) {
+    await sendReply(
+      "Não consegui localizar esse comando para executar.",
+    );
+
+    return;
+  }
+
+  const argumentosIA = Array.isArray(resultado.argumentos)
+    ? resultado.argumentos.map((item) => String(item))
+    : [];
+
+  // Verifica as permissões usando o comando realmente solicitado.
+  const podeExecutar = await checkPermission({
+    ...paramsHandler,
+    commandName: aliasEncontrado.nome,
+    type: tipoIA,
+  });
+
+  if (!podeExecutar) {
+    await sendReply(
+      "Você não tem permissão para executar esse comando.",
+    );
+
+    return;
+  }
+
+  // Respeita a configuração de grupo somente para administradores.
+  if (
+    isActiveOnlyAdmins(remoteJid) &&
+    !(await isAdmin({ remoteJid, userLid, socket }))
+  ) {
+    await sendReply(
+      "Neste grupo, somente administradores podem executar comandos.",
+    );
+
+    return;
+  }
+
+  // Não permite executar comandos em grupos onde o bot está desativado.
+  if (!isActiveGroup(remoteJid)) {
+    await sendReply(
+      "Este grupo está desativado. Ative o bot antes de usar comandos.",
+    );
+
+    return;
+  }
+
+  const mensagemComando =
+    `${groupPrefix}${aliasEncontrado.nome}` +
+    (argumentosIA.length
+      ? ` ${argumentosIA.join(" ")}`
+      : "");
+
+  try {
+    await comandoEncontrado.handle({
+      ...paramsHandler,
+      commandName: aliasEncontrado.nome,
+      args: argumentosIA,
+      fullArgs: argumentosIA.join(" "),
+      fullMessage: mensagemComando,
+      prefix: groupPrefix,
+      type: tipoIA,
+      startProcess,
+    });
+  } catch (error) {
+    if (
+      error instanceof InvalidParameterError ||
+      error instanceof WarningError ||
+      error instanceof DangerError
+    ) {
+      await sendReply(error.message);
+      return;
+    }
+
+    if (
+      badMacHandler.handleError(
+        error,
+        `command:${comandoEncontrado.name}`,
+      )
+    ) {
+      await sendReply(
+        "Erro temporário de sincronização. Tente novamente em alguns segundos.",
+      );
+
+      return;
+    }
+
+    if (badMacHandler.isSessionError(error)) {
+      errorLog(
+        `Erro de sessão durante comando pela IA: ${error.message}`,
+      );
+
+      await sendReply(
+        "Erro de comunicação. Tente novamente em alguns segundos.",
+      );
+
+      return;
+    }
+
+    errorLog(
+      `Erro ao executar comando pela auto-conversa (${comandoEncontrado.name}):`,
+      error,
+    );
+
+    await sendReply(
+      "Tentei executar o comando, mas ocorreu um erro. Use o comando normalmente com o prefixo para conferir.",
+    );
+  }
+}
+
+// ========================================
 // DIRECIONADOR PRINCIPAL
 // ========================================
 
@@ -338,9 +498,13 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   const groupPrefix = getPrefix(remoteJid);
 
+  // ========================================
   // GRUPOS ATIVOS
+  // ========================================
+
   if (activeGroup) {
     if (!verifyPrefix(prefix, remoteJid)) {
+      // AUTO-RESPOSTA NORMAL
       if (isActiveAutoResponderGroup(remoteJid)) {
         const response = getAutoResponderResponse(fullMessage);
 
@@ -349,7 +513,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         }
       }
 
-      // Só responde quando for uma pergunta direta sobre o prefixo
+      // PERGUNTA DIRETA SOBRE O PREFIXO
       if (pediuPrefixo(fullMessage)) {
         await sendReact(BOT_EMOJI);
 
@@ -358,10 +522,73 @@ export async function dynamicCommand(paramsHandler, startProcess) {
           `Meu prefixo atual é: *${groupPrefix}*\n\n` +
           `Use *${groupPrefix}menubot* para abrir o menu de comandos.`,
         );
+
+        return;
+      }
+
+      // ========================================
+      // AUTO-CONVERSA COM GEMINI
+      // ========================================
+
+      if (
+        paramsHandler.isGroup &&
+        isActiveAutoConversaGroup(remoteJid) &&
+        chamouOBot(fullMessage)
+      ) {
+        try {
+          const catalogo = await obterCatalogoComandos();
+
+          const resultado = await consultarAutoConversa({
+            mensagem: fullMessage,
+            comandos: catalogo
+              .map((item) => item.nome)
+              .filter(Boolean)
+              .slice(0, 300),
+          });
+
+          // ERRO DA API
+          if (resultado.tipo === "erro") {
+            await sendReply(resultado.resposta);
+            return;
+          }
+
+          // CONVERSA NORMAL
+          if (resultado.tipo === "conversa") {
+            if (resultado.resposta) {
+              await sendReply(resultado.resposta);
+            }
+
+            return;
+          }
+
+          // COMANDO SOLICITADO NA CONVERSA
+          if (resultado.tipo === "comando") {
+            await executarComandoPelaIA({
+              resultado,
+              paramsHandler,
+              startProcess,
+              groupPrefix,
+            });
+
+            return;
+          }
+        } catch (error) {
+          errorLog("Erro na auto-conversa:", error);
+
+          await sendReply(
+            "Tive um problema para entender sua mensagem. Tente novamente.",
+          );
+
+          return;
+        }
       }
 
       return;
     }
+
+    // ========================================
+    // COMANDOS COM PREFIXO
+    // ========================================
 
     if (!hasTypeAndCommand({ type, command })) {
       await responderComandoInexistente({
@@ -393,7 +620,10 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     }
   }
 
+  // ========================================
   // GRUPOS DESATIVADOS
+  // ========================================
+
   if (!isBotOwner({ userLid }) && !activeGroup) {
     if (
       verifyPrefix(prefix, remoteJid) &&
@@ -451,7 +681,10 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     return;
   }
 
-  // EXECUÇÃO DO COMANDO
+  // ========================================
+  // EXECUÇÃO NORMAL DO COMANDO
+  // ========================================
+
   try {
     await command.handle({
       ...paramsHandler,
