@@ -10,11 +10,16 @@ const DATABASE_FILE = path.join(DATABASE_DIR, "auto-conversa.json");
 function lerBanco() {
   try {
     const dados = JSON.parse(fs.readFileSync(DATABASE_FILE, "utf8"));
+
     return {
       grupos: Array.isArray(dados.grupos) ? dados.grupos : [],
+      geminiApiKey: String(dados.geminiApiKey || ""),
     };
   } catch {
-    return { grupos: [] };
+    return {
+      grupos: [],
+      geminiApiKey: "",
+    };
   }
 }
 
@@ -22,12 +27,19 @@ function salvarBanco(dados) {
   fs.mkdirSync(DATABASE_DIR, { recursive: true });
 
   const temporario = `${DATABASE_FILE}.tmp`;
-  fs.writeFileSync(temporario, JSON.stringify(dados, null, 2));
+
+  fs.writeFileSync(
+    temporario,
+    JSON.stringify(dados, null, 2),
+    { mode: 0o600 },
+  );
+
   fs.renameSync(temporario, DATABASE_FILE);
 }
 
 export function isActiveAutoConversaGroup(groupId) {
   if (!groupId) return false;
+
   return lerBanco().grupos.includes(groupId);
 }
 
@@ -46,8 +58,26 @@ export function deactivateAutoConversaGroup(groupId) {
   if (!groupId) return;
 
   const banco = lerBanco();
+
   banco.grupos = banco.grupos.filter((id) => id !== groupId);
+
   salvarBanco(banco);
+}
+
+export function salvarGeminiApiKey(apiKey) {
+  const banco = lerBanco();
+
+  banco.geminiApiKey = String(apiKey || "").trim();
+
+  salvarBanco(banco);
+}
+
+export function obterGeminiApiKey() {
+  return lerBanco().geminiApiKey || process.env.GEMINI_API_KEY || "";
+}
+
+export function temGeminiApiKey() {
+  return Boolean(obterGeminiApiKey());
 }
 
 function normalizar(texto) {
@@ -86,12 +116,13 @@ export async function consultarAutoConversa({
   mensagem,
   comandos = [],
 }) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = obterGeminiApiKey();
 
   if (!apiKey) {
     return {
       tipo: "erro",
-      resposta: "A chave da API do Gemini não está configurada no Termux.",
+      resposta:
+        "A API do Gemini ainda não foi configurada pelo dono do bot.",
     };
   }
 
