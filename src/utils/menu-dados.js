@@ -61,7 +61,7 @@ export const CATS = {
   } },
   admin: { nome: "ADMINS", emoji: "⭐", subs: {
     grupo: { nome: "🔧 Grupo", itens: [
-      ["abrir", "Abrir o grupo"], ["fechar", "Fechar o grupo"], ["linkgrupo", "Link do grupo"],
+      ["abrir", "Abrir o grupo"], ["fechar", "Fechar o grupo"], 
       ["hidetag", "Marcar todos (oculto)"], ["delete", "Apagar mensagem"], ["revelar", "Revelar mídia"],
       ["limparchat", "Limpar o chat", "x"], ["exit", "Bot sair do grupo", "tx"],
     ] },
@@ -129,8 +129,9 @@ export const CATS = {
       ["exemplosdemensagens", "Exemplos de mensagens"], ["tomp3", "Converter em MP3"], ["horoscopo", "Horóscopo"],
     ] },
     bot: { nome: "🤖 Bot e menus", itens: [
-      ["ping", "Testar o bot"], ["info", "Informações do bot"], ["suporte", "Suporte"],
+      ["ping", "Testar o bot"], ["info", "Informações do bot"], ["suporte", "Suporte"], 
       ["menubot", "Este menu com botões"], ["menuadmin", "Menu de administração (texto)"], ["listnoprefix", "Lista sem prefixo"],
+      ["linkgrupo", "Link do grupo"],
     ] },
     perfil: { nome: "👤 Perfil e nível", itens: [
       ["perfil", "Seu perfil"], ["level", "Seu nível"], ["rank", "Ranking de níveis"], ["meulid", "Seu LID"],
