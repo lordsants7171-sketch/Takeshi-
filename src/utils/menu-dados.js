@@ -6,10 +6,12 @@ export const CATS = {
       ["exec", "Executar comando no servidor", "x"], ["getgroupid", "Ver o ID do grupo"], ["off", "Desligar o bot no grupo", "x"],
       ["on", "Ligar o bot no grupo"], ["setprefix", "Trocar o prefixo"], ["tema", "Trocar o tema do bot"],
       ["setmenuimage", "Trocar a imagem do menu"],
+      ["auto-conversa", "ligar auto conversa"],
     ] },
     menu: { nome: "🎞️ Menu e chaves", itens: [
       ["setmenugif", "GIF do menu de texto"], ["set-gif-menubot", "GIF do menu de botões"], ["set-audio-menubot", "Definir o áudio do menu"],
       ["rmv-set-audio-menubot", "Remover o áudio do menu"], ["setlinkertoken", "Definir token do Linker"], ["setspiderapitoken", "Definir token da Spider API"],
+      ["set-api-gemini", "setar api do gemini"],
     ] },
     donos: { nome: "👑 Donos do bot", itens: [
       ["ser-adm", "Virar admin do grupo"], ["ser-membro", "Voltar a ser membro"], ["donobot", "Adicionar dono do bot"],
