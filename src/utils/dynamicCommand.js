@@ -1,4 +1,3 @@
-
 /**
  * Direcionador
  * de comandos.
@@ -83,6 +82,55 @@ function pediuPrefixo(texto) {
 }
 
 // ========================================
+// DETECTAR RESPOSTA A UMA MENSAGEM DO BOT
+// ========================================
+
+function respondeuMensagemDoBot(webMessage, socket) {
+  const idsBot = [
+    socket?.user?.id,
+    socket?.user?.lid,
+  ]
+    .filter(Boolean)
+    .map((jid) => String(jid).replace(/:\d+@/, "@"));
+
+  if (!idsBot.length) return false;
+
+  const mensagem = webMessage?.message;
+
+  if (!mensagem) return false;
+
+  const pendentes = [mensagem];
+  const visitados = new Set();
+
+  while (pendentes.length) {
+    const atual = pendentes.pop();
+
+    if (!atual || typeof atual !== "object") continue;
+    if (visitados.has(atual)) continue;
+
+    visitados.add(atual);
+
+    if (atual.contextInfo?.participant) {
+      const participante = String(
+        atual.contextInfo.participant,
+      ).replace(/:\d+@/, "@");
+
+      if (idsBot.includes(participante)) {
+        return true;
+      }
+    }
+
+    for (const valor of Object.values(atual)) {
+      if (valor && typeof valor === "object") {
+        pendentes.push(valor);
+      }
+    }
+  }
+
+  return false;
+}
+
+// ========================================
 // DETALHAMENTO DE ERROS
 // ========================================
 
@@ -91,17 +139,19 @@ function detalharErroAutoConversa(error) {
 
   if (error && error.message) {
     partes.push("Mensagem: " + error.message);
+  } else {
+    partes.push("Mensagem: " + String(error));
   }
 
-  if (error && error.response && error.response.status) {
+  if (error?.response?.status) {
     partes.push("HTTP: " + error.response.status);
   }
 
-  if (error && error.response && error.response.data) {
+  if (error?.response?.data) {
     try {
       partes.push(
         "Resposta da API: " +
-        JSON.stringify(error.response.data)
+        JSON.stringify(error.response.data, null, 2)
       );
     } catch {
       partes.push(
@@ -111,17 +161,18 @@ function detalharErroAutoConversa(error) {
     }
   }
 
-  if (error && error.cause) {
-    partes.push("Causa: " + String(error.cause));
+  if (error?.cause) {
+    partes.push(
+      "Causa: " +
+      (error.cause.stack || error.cause.message || String(error.cause))
+    );
   }
 
-  if (error && error.stack) {
+  if (error?.stack) {
     partes.push("Stack: " + error.stack);
   }
 
-  return partes.length
-    ? partes.join("\n")
-    : String(error);
+  return partes.join("\n");
 }
 
 // ========================================
@@ -160,7 +211,12 @@ async function obterCatalogoComandos() {
       })
       .catch((error) => {
         catalogoComandos = null;
-        errorLog("Erro ao carregar catálogo de comandos:", error);
+
+        errorLog(
+          "Erro ao carregar catálogo de comandos: " +
+          (error?.stack || error?.message || String(error))
+        );
+
         return [];
       });
   }
@@ -435,8 +491,8 @@ async function executarComandoPelaIA({
 
     errorLog(
       "Erro ao executar comando pela auto-conversa (" +
-      comandoEncontrado.name + "):",
-      error?.stack || error,
+      comandoEncontrado.name + "): " +
+      (error?.stack || error?.message || String(error))
     );
 
     await sendReply(
@@ -564,10 +620,15 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       }
 
       // AUTO-CONVERSA COM GEMINI
+      // Responde quando mencionam o bot OU respondem
+      // diretamente a uma mensagem enviada pelo bot.
       if (
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
-        chamouOBot(fullMessage)
+        (
+          chamouOBot(fullMessage) ||
+          respondeuMensagemDoBot(webMessage, socket)
+        )
       ) {
         try {
           const catalogo = await obterCatalogoComandos();
@@ -618,9 +679,14 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         } catch (error) {
           const detalhes = detalharErroAutoConversa(error);
 
+          console.error(
+            "\n========== ERRO COMPLETO GEMINI ==========\n" +
+            detalhes +
+            "\n==========================================\n"
+          );
+
           errorLog(
-            "[AUTO-CONVERSA GEMINI] Erro completo:",
-            detalhes,
+            "[AUTO-CONVERSA GEMINI] " + detalhes
           );
 
           let mensagem =
@@ -639,8 +705,18 @@ export async function dynamicCommand(paramsHandler, startProcess) {
             mensagem =
               "A API Gemini atingiu o limite de solicitações. Tente novamente mais tarde.";
           } else if (
+            error?.response?.status === 503 ||
+            error?.response?.status === 502 ||
+            error?.response?.status === 504
+          ) {
+            mensagem =
+              "A Gemini está temporariamente sobrecarregada. Tente novamente em alguns instantes.";
+          } else if (
             error?.message?.toLowerCase().includes("fetch") ||
-            error?.message?.toLowerCase().includes("network")
+            error?.message?.toLowerCase().includes("network") ||
+            error?.cause?.code === "ENOTFOUND" ||
+            error?.cause?.code === "ECONNRESET" ||
+            error?.name === "TimeoutError"
           ) {
             mensagem =
               "Não consegui conectar à API Gemini. Verifique sua internet e tente novamente.";
@@ -794,7 +870,10 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         "📄 *Detalhes:* " + messageText,
       );
     } else {
-      errorLog("*Erro ao executar comando*", error);
+      errorLog(
+        "*Erro ao executar comando*: " +
+        (error?.stack || error?.message || String(error))
+      );
 
       await sendErrorReply(
         "*Ocorreu um erro ao executar o comando " +
