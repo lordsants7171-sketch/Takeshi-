@@ -1,8 +1,6 @@
-
 /**
- * Direcionador
- * de comandos.
- *
+ * Direcionador de comandos.
+ * Integração com auto-conversa Gemini.
  * @author Dev Gui
  */
 
@@ -48,9 +46,12 @@ import {
   isActiveAutoConversaGroup,
   pediuLinkDoGrupo,
   pediuDecisaoSolicitacao,
+  registrarMensagemAutoConversa,
+  salvarRespostaAutoConversa,
 } from "./autoConversa.js";
 
 import { errorLog } from "./logger.js";
+import { consumirEscolhaNick } from "./nickPendentes.js";
 
 // ========================================
 // DETECÇÃO DE PERGUNTAS SOBRE O PREFIXO
@@ -71,12 +72,12 @@ function pediuPrefixo(texto) {
 
   const padroes = [
     /^prefixo$/,
-    /^qual (?:e )?(?:o )?prefixo(?: do bot)?$/,
-    /^qual prefixo (?:eu )?(?:uso|utilizo)$/,
-    /^me (?:diz|fala|informa|passa|manda|mostra) (?:qual e )?(?:o )?prefixo$/,
-    /^(?:diz|fala|informa|passa|manda|mostra) (?:pra mim )?(?:qual e )?(?:o )?prefixo$/,
-    /^alguem sabe (?:qual e )?(?:o )?prefixo$/,
-    /^como (?:descubro|vejo|sei) (?:qual e )?(?:o )?prefixo$/,
+    /^qual (e )?(o )?prefixo( do bot)?$/,
+    /^qual prefixo (eu )?(uso|utilizo)$/,
+    /^me (diz|fala|informa|passa|manda|mostra) (qual e )?(o )?prefixo$/,
+    /^(diz|fala|informa|passa|manda|mostra) (pra mim )?(qual e )?(o )?prefixo$/,
+    /^alguem sabe (qual e )?(o )?prefixo$/,
+    /^como (descubro|vejo|sei) (qual e )?(o )?prefixo$/,
     /^qual e o prefixo que o bot usa$/,
     /^qual prefixo do bot$/,
   ];
@@ -140,11 +141,10 @@ function respondeuMensagemDoBot(webMessage, socket) {
 function detalharErroAutoConversa(error) {
   const partes = [];
 
-  if (error && error.message) {
-    partes.push("Mensagem: " + error.message);
-  } else {
-    partes.push("Mensagem: " + String(error));
-  }
+  partes.push(
+    "Mensagem: " +
+      (error?.message || String(error)),
+  );
 
   if (error?.response?.status) {
     partes.push("HTTP: " + error.response.status);
@@ -154,12 +154,12 @@ function detalharErroAutoConversa(error) {
     try {
       partes.push(
         "Resposta da API: " +
-        JSON.stringify(error.response.data, null, 2)
+          JSON.stringify(error.response.data, null, 2),
       );
     } catch {
       partes.push(
         "Resposta da API: " +
-        String(error.response.data)
+          String(error.response.data),
       );
     }
   }
@@ -167,7 +167,9 @@ function detalharErroAutoConversa(error) {
   if (error?.cause) {
     partes.push(
       "Causa: " +
-      (error.cause.stack || error.cause.message || String(error.cause))
+        (error.cause.stack ||
+          error.cause.message ||
+          String(error.cause)),
     );
   }
 
@@ -217,7 +219,7 @@ async function obterCatalogoComandos() {
 
         errorLog(
           "Erro ao carregar catálogo de comandos: " +
-          (error?.stack || error?.message || String(error))
+            (error?.stack || error?.message || String(error)),
         );
 
         return [];
@@ -274,8 +276,11 @@ async function encontrarComandosParecidos(nomeDigitado) {
   const catalogo = await obterCatalogoComandos();
 
   const limite =
-    procurado.length <= 4 ? 1 :
-    procurado.length <= 8 ? 2 : 3;
+    procurado.length <= 4
+      ? 1
+      : procurado.length <= 8
+        ? 2
+        : 3;
 
   const resultados = catalogo
     .filter((item) => item.normalizado !== procurado)
@@ -295,8 +300,9 @@ async function encontrarComandosParecidos(nomeDigitado) {
         comecaIgual,
       };
     })
-    .filter((item) =>
-      item.distancia <= limite || item.comecaIgual
+    .filter(
+      (item) =>
+        item.distancia <= limite || item.comecaIgual,
     )
     .sort((a, b) => {
       if (a.distancia !== b.distancia) {
@@ -344,7 +350,7 @@ async function responderComandoInexistente({
 
     similares.forEach((item, index) => {
       mensagem +=
-        (index + 1) + ". *" + prefixo + item.nome + "*\n";
+        index + 1 + ". *" + prefixo + item.nome + "*\n";
     });
   } else {
     mensagem +=
@@ -352,7 +358,8 @@ async function responderComandoInexistente({
   }
 
   mensagem +=
-    "\n\n📜 Use *" + prefixo +
+    "\n\n📜 Use *" +
+    prefixo +
     "menubot* para ver os comandos disponíveis.";
 
   await sendWarningReply(mensagem);
@@ -390,7 +397,9 @@ async function executarComandoPelaIA({
     return;
   }
 
-  const comandoIA = await findCommandImport(aliasEncontrado.nome);
+  const comandoIA = await findCommandImport(
+    aliasEncontrado.nome,
+  );
 
   const tipoIA = comandoIA?.type;
   const comandoEncontrado = comandoIA?.command;
@@ -442,7 +451,8 @@ async function executarComandoPelaIA({
   }
 
   const mensagemComando =
-    groupPrefix + aliasEncontrado.nome +
+    groupPrefix +
+    aliasEncontrado.nome +
     (argumentosIA.length
       ? " " + argumentosIA.join(" ")
       : "");
@@ -483,7 +493,7 @@ async function executarComandoPelaIA({
     if (badMacHandler.isSessionError(error)) {
       errorLog(
         "Erro de sessão durante comando pela IA: " +
-        (error.stack || error.message),
+          (error.stack || error.message),
       );
 
       await sendReply(
@@ -494,8 +504,9 @@ async function executarComandoPelaIA({
 
     errorLog(
       "Erro ao executar comando pela auto-conversa (" +
-      comandoEncontrado.name + "): " +
-      (error?.stack || error?.message || String(error))
+        comandoEncontrado.name +
+        "): " +
+        (error?.stack || error?.message || String(error)),
     );
 
     await sendReply(
@@ -529,7 +540,10 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   const activeGroup = isActiveGroup(remoteJid);
 
+  // ========================================
   // ANTI-LINK
+  // ========================================
+
   if (
     activeGroup &&
     isActiveAntiLinkGroup(remoteJid) &&
@@ -563,7 +577,10 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
   let resolvedCommand;
 
+  // ========================================
   // FIGURINHA AUTOMÁTICA
+  // ========================================
+
   if (
     activeGroup &&
     isActiveAutoStickerGroup(remoteJid)
@@ -594,12 +611,73 @@ export async function dynamicCommand(paramsHandler, startProcess) {
   const groupPrefix = getPrefix(remoteJid);
 
   // ========================================
+  // SELEÇÃO DE NICK (1 A 20)
+  // A escolha só vale para quem solicitou o /nick neste grupo.
+  // É processada antes da memória e da IA para não virar conversa.
+  // ========================================
+
+  if (
+    paramsHandler.isGroup &&
+    !verifyPrefix(prefix, remoteJid) &&
+    /^\s*(?:[1-9]|1\d|20)\s*$/.test(String(fullMessage || ""))
+  ) {
+    const participanteNick =
+      userLid ||
+      webMessage?.key?.participant ||
+      webMessage?.key?.remoteJid;
+
+    if (participanteNick) {
+      const escolhaNick = consumirEscolhaNick({
+        groupJid: remoteJid,
+        participantJid: participanteNick,
+        numero: Number(String(fullMessage).trim()),
+      });
+
+      if (escolhaNick) {
+        await sendReply(
+          "✨ *Seu nick estilizado:*\n\n" +
+            escolhaNick +
+            "\n\nUse /nick palavra para criar outra lista."
+        );
+
+        return;
+      }
+    }
+  }
+
+  // Registra mensagens de texto para formar o contexto, mesmo sem menção ao bot.
+  if (
+    paramsHandler.isGroup &&
+    isActiveAutoConversaGroup(remoteJid) &&
+    !webMessage?.key?.fromMe
+  ) {
+    const participante = userLid || webMessage?.key?.participant;
+
+    if (participante && fullMessage) {
+      try {
+        registrarMensagemAutoConversa({
+          groupJid: remoteJid,
+          participantJid: participante,
+          mensagem: fullMessage,
+          messageId: webMessage?.key?.id,
+        });
+      } catch (error) {
+        errorLog(
+          "[AUTO-CONVERSA MEMÓRIA] " +
+            (error?.stack || error?.message || String(error)),
+        );
+      }
+    }
+  }
+
+  // ========================================
   // GRUPOS ATIVOS
   // ========================================
 
   if (activeGroup) {
     if (!verifyPrefix(prefix, remoteJid)) {
       // AUTO-RESPOSTA NORMAL
+
       if (isActiveAutoResponderGroup(remoteJid)) {
         const response = getAutoResponderResponse(fullMessage);
 
@@ -609,22 +687,27 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       }
 
       // PERGUNTA DIRETA SOBRE O PREFIXO
+
       if (pediuPrefixo(fullMessage)) {
         await sendReact(BOT_EMOJI);
 
         await sendReply(
           "🤖 *PREFIXO DO BOT*\n\n" +
-          "Meu prefixo atual é: *" + groupPrefix + "*\n\n" +
-          "Use *" + groupPrefix +
-          "menubot* para abrir o menu de comandos.",
+            "Meu prefixo atual é: *" +
+            groupPrefix +
+            "*\n\n" +
+            "Use *" +
+            groupPrefix +
+            "menubot* para abrir o menu de comandos.",
         );
 
         return;
       }
 
-      // AUTO-CONVERSA COM GEMINI
-      // Responde quando mencionam o bot, respondem a uma
-      // mensagem dele ou fazem pedidos reconhecidos diretamente.
+      // ========================================
+      // AUTO-CONVERSA GEMINI
+      // ========================================
+
       if (
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
@@ -638,8 +721,12 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         try {
           const catalogo = await obterCatalogoComandos();
 
+          const participante = userLid || webMessage?.key?.participant;
+
           const resultado = await consultarAutoConversa({
             mensagem: fullMessage,
+            groupJid: remoteJid,
+            participantJid: participante,
             comandos: catalogo
               .map((item) => item.nome)
               .filter(Boolean)
@@ -652,18 +739,19 @@ export async function dynamicCommand(paramsHandler, startProcess) {
             );
           }
 
-          if (resultado.tipo === "erro") {
-            await sendReply(
-              resultado.resposta ||
-              "Não consegui consultar a API Gemini.",
-            );
-            return;
-          }
-
           if (resultado.tipo === "conversa") {
             if (resultado.resposta) {
               await sendReply(resultado.resposta);
+
+              if (participante) {
+                salvarRespostaAutoConversa({
+                  groupJid: remoteJid,
+                  participantJid: participante,
+                  resposta: resultado.resposta,
+                });
+              }
             }
+
             return;
           }
 
@@ -674,54 +762,51 @@ export async function dynamicCommand(paramsHandler, startProcess) {
               startProcess,
               groupPrefix,
             });
+
             return;
           }
 
           throw new Error(
             "Tipo de resposta desconhecido da Gemini: " +
-            String(resultado.tipo),
+              String(resultado.tipo),
           );
         } catch (error) {
           const detalhes = detalharErroAutoConversa(error);
 
           console.error(
             "\n========== ERRO COMPLETO GEMINI ==========\n" +
-            detalhes +
-            "\n==========================================\n"
+              detalhes +
+              "\n==========================================\n",
           );
 
-          errorLog(
-            "[AUTO-CONVERSA GEMINI] " + detalhes
-          );
+          errorLog("[AUTO-CONVERSA GEMINI] " + detalhes);
 
           let mensagem =
             "Tive um problema ao consultar a Gemini.";
 
-          if (error?.response?.status === 400) {
+          const status = error?.response?.status;
+
+          if (status === 400) {
             mensagem =
               "A Gemini recusou a solicitação. Verifique o modelo e a configuração da API.";
-          } else if (
-            error?.response?.status === 401 ||
-            error?.response?.status === 403
-          ) {
+          } else if (status === 401 || status === 403) {
             mensagem =
               "A chave da API Gemini parece inválida ou sem permissão. Peça ao dono para configurá-la novamente.";
-          } else if (error?.response?.status === 429) {
+          } else if (status === 429) {
             mensagem =
               "A API Gemini atingiu o limite de solicitações. Tente novamente mais tarde.";
           } else if (
-            error?.response?.status === 503 ||
-            error?.response?.status === 502 ||
-            error?.response?.status === 504
+            status === 502 ||
+            status === 503 ||
+            status === 504
           ) {
             mensagem =
               "A Gemini está temporariamente sobrecarregada. Tente novamente em alguns instantes.";
           } else if (
-            error?.message?.toLowerCase().includes("fetch") ||
-            error?.message?.toLowerCase().includes("network") ||
+            error?.name === "TimeoutError" ||
+            error?.name === "AbortError" ||
             error?.cause?.code === "ENOTFOUND" ||
-            error?.cause?.code === "ECONNRESET" ||
-            error?.name === "TimeoutError"
+            error?.cause?.code === "ECONNRESET"
           ) {
             mensagem =
               "Não consegui conectar à API Gemini. Verifique sua internet e tente novamente.";
@@ -735,13 +820,17 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       return;
     }
 
+    // ========================================
     // COMANDOS COM PREFIXO
+    // ========================================
+
     if (!hasTypeAndCommand({ type, command })) {
       await responderComandoInexistente({
         commandName,
         groupPrefix,
         sendWarningReply,
       });
+
       return;
     }
 
@@ -749,6 +838,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       await sendErrorReply(
         "*Você não tem permissão para executar este comando!*",
       );
+
       return;
     }
 
@@ -759,11 +849,15 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       await sendWarningReply(
         "*Somente administradores podem executar comandos!*",
       );
+
       return;
     }
   }
 
+  // ========================================
   // GRUPOS DESATIVADOS
+  // ========================================
+
   if (!isBotOwner({ userLid }) && !activeGroup) {
     if (
       verifyPrefix(prefix, remoteJid) &&
@@ -773,6 +867,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         await sendWarningReply(
           "*Este grupo está desativado!* Peça para o dono do grupo ativar o bot!",
         );
+
         return;
       }
 
@@ -780,6 +875,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         await sendErrorReply(
           "*Você não tem permissão para executar este comando!*",
         );
+
         return;
       }
     } else if (verifyPrefix(prefix, remoteJid)) {
@@ -788,11 +884,16 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         groupPrefix,
         sendWarningReply,
       });
+
       return;
     } else {
       return;
     }
   }
+
+  // ========================================
+  // VERIFICAR PREFIXO
+  // ========================================
 
   if (!verifyPrefix(prefix, remoteJid)) {
     return;
@@ -802,9 +903,11 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     await sendReact(BOT_EMOJI);
 
     await sendReply(
-      "*Este é meu prefixo!* Use\n*" + groupPrefix +
-      "menubot para abrir o menu interativo e ver os comandos disponíveis!*",
+      "*Este é meu prefixo!* Use\n*" +
+        groupPrefix +
+        "menubot* para abrir o menu interativo e ver os comandos disponíveis!",
     );
+
     return;
   }
 
@@ -814,10 +917,14 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       groupPrefix,
       sendWarningReply,
     });
+
     return;
   }
 
+  // ========================================
   // EXECUÇÃO NORMAL DO COMANDO
+  // ========================================
+
   try {
     await command.handle({
       ...paramsHandler,
@@ -834,19 +941,22 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       await sendWarningReply(
         "*Erro temporário de sincronização.* Tente novamente em alguns segundos.",
       );
+
       return;
     }
 
     if (badMacHandler.isSessionError(error)) {
       errorLog(
         "Erro de sessão durante execução de comando " +
-        command?.name + ": " +
-        (error.stack || error.message),
+          command?.name +
+          ": " +
+          (error.stack || error.message),
       );
 
       await sendWarningReply(
         "*Erro de comunicação.* Tente executar o comando novamente.",
       );
+
       return;
     }
 
@@ -870,20 +980,25 @@ export async function dynamicCommand(paramsHandler, startProcess) {
 
       await sendErrorReply(
         "*Ocorreu um erro ao executar uma chamada remota para " +
-        (isSpiderAPIError ? "a Spider X API" : url) +
-        " no comando " + command.name + "!\n\n" +
-        "📄 *Detalhes:* " + messageText,
+          (isSpiderAPIError ? "a Spider X API" : url) +
+          " no comando " +
+          command.name +
+          "!\n\n" +
+          "📄 *Detalhes:* " +
+          messageText,
       );
     } else {
       errorLog(
         "*Erro ao executar comando*: " +
-        (error?.stack || error?.message || String(error))
+          (error?.stack || error?.message || String(error)),
       );
 
       await sendErrorReply(
         "*Ocorreu um erro ao executar o comando " +
-        command.name + "!\n\n" +
-        "📄 *Detalhes:* " + error.message,
+          command.name +
+          "!\n\n" +
+          "📄 *Detalhes:* " +
+          error.message,
       );
     }
   }
