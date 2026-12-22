@@ -1,4 +1,3 @@
-
 import fs from "node:fs";
 import path from "node:path";
 import { exec } from "child_process";
@@ -29,7 +28,11 @@ function executarFFmpeg(command) {
     exec(command, (error, stdout, stderr) => {
       if (error) {
         console.error("[REMOVE FIG ANIMADA BG] FFmpeg:", stderr);
-        reject(new Error("Erro ao processar a animação com FFmpeg."));
+        reject(
+          new Error(
+            `Erro ao processar a animação com FFmpeg: ${stderr || error.message}`,
+          ),
+        );
         return;
       }
 
@@ -103,6 +106,7 @@ export default {
 
       const framePattern = path.join(workDir, "frame_%04d.png");
 
+      // Extrai os quadros da figurinha animada.
       const extractCommand =
         `ffmpeg -y -i ${escaparCaminho(inputPath)} ` +
         `-vf "fps=10,scale=512:512:force_original_aspect_ratio=decrease,` +
@@ -119,6 +123,7 @@ export default {
         throw new Error("Não foi possível extrair os quadros da figurinha.");
       }
 
+      // Remove o fundo de cada quadro individualmente.
       for (let i = 0; i < files.length; i++) {
         const framePath = path.join(workDir, files[i]);
         const frameBuffer = await fs.promises.readFile(framePath);
@@ -140,12 +145,13 @@ export default {
 
       outputPath = path.join(workDir, "animacao-sem-fundo.webp");
 
+      // FFmpeg 9.1: usa fps_mode no lugar da opção antiga vsync.
       const buildCommand =
         `ffmpeg -y -framerate 10 ` +
         `-i ${escaparCaminho(framePattern)} ` +
         `-c:v libwebp -lossless 0 -q:v 75 ` +
         `-compression_level 6 -loop 0 -an ` +
-        `-vsync 0 -f webp ${escaparCaminho(outputPath)}`;
+        `-fps_mode passthrough -f webp ${escaparCaminho(outputPath)}`;
 
       await executarFFmpeg(buildCommand);
 
