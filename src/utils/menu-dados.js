@@ -11,8 +11,7 @@ export const CATS = {
     menu: { nome: "🎞️ Menu e chaves", itens: [
       ["setmenugif", "GIF do menu de texto"], ["set-gif-menubot", "GIF do menu de botões"], ["set-audio-menubot", "Definir o áudio do menu"],
       ["rmv-set-audio-menubot", "Remover o áudio do menu"], ["setlinkertoken", "Definir token do Linker"], ["setspiderapitoken", "Definir token da Spider API"],
-      ["set-api-gemini", "Configurar API do Gemini"], 
-      ["set-api-openai", "Configurar API da OpenAI"],
+      ["set-api-gemini", "Configurar API do Gemini"], ["add-link-menubot", "Link no menu de botões"],
     ] },
     donos: { nome: "👑 Donos do bot", itens: [
       ["ser-adm", "Virar admin do grupo"], ["ser-membro", "Voltar a ser membro"], ["donobot", "Adicionar dono do bot"],
@@ -64,7 +63,7 @@ export const CATS = {
     grupo: { nome: "🔧 Grupo", itens: [
       ["abrir", "Abrir o grupo"], ["fechar", "Fechar o grupo"], 
       ["hidetag", "Marcar todos (oculto)"], ["delete", "Apagar mensagem"], ["revelar", "Revelar mídia"],
-      ["limparchat", "Limpar o chat", "x"], ["exit", "Bot sair do grupo", "tx"],
+      ["limparchat", "Limpar o chat", "x"], ["exit", "Bot sair do grupo", "tx"], ["bam", "Faz uma brincadeira de falso banimento"],
       ["aceitar", "aceitar pedido de entrada"], [ "recusar", "recusar pedido de enttada"],
     ] },
     membros: { nome: "👥 Membros", itens: [
@@ -123,7 +122,7 @@ export const CATS = {
       ["sticker", "Criar figurinha"], ["stickeraudio", "Figurinha com áudio", "figsom", "fig"], ["attp", "Texto animado em figurinha"],
       ["ttp", "Texto em figurinha"], ["brat", "Figurinha brat"], ["bratvid", "Figurinha brat animada"],
       ["rename", "Renomear figurinha"], ["togif", "Converter em GIF"], ["toimage", "Converter em imagem"],
-      ["take", "Renomear figurinha"],
+      ["take", "Renomear figurinha"], ["nick", "Criar nick com 20 estilos diferentes"],
     ] },
     ferramentas: { nome: "🛠️ Ferramentas", itens: [
       ["cep", "Buscar CEP"], ["ytsearch", "Buscar no YouTube"], ["fakechat", "Criar conversa falsa"],
