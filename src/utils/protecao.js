@@ -22,7 +22,7 @@ import {
 // Código do evento GROUP_PARTICIPANT_LEAVE no Baileys.
 const GROUP_PARTICIPANT_LEAVE = 32;
 
-// Funções usadas pelo comando seguranca.js.
+// Funções utilizadas pelo comando seguranca.js.
 export {
   estado,
   alternar,
@@ -151,7 +151,6 @@ async function executar(
     return;
   }
 
-  // Preserva o estado anterior do grupo.
   const estavaFechado = Boolean(meta?.announce);
 
   // 1. Apaga a mensagem infratora.
@@ -194,7 +193,7 @@ async function executar(
     );
   }
 
-  // 3. Registra na lista negra antes do banimento.
+  // 3. Registra na lista negra.
   try {
     adicionarLista(
       grupo,
