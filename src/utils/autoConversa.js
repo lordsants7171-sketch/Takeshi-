@@ -1,3 +1,4 @@
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -143,15 +144,31 @@ function obterConversa(banco, groupJid, participantJid, criar = false) {
   return banco.conversas[groupJid][participantJid] || null;
 }
 
-function adicionarMemoria({ groupJid, participantJid, role, texto, messageId }) {
+function adicionarMemoria({
+  groupJid,
+  participantJid,
+  role,
+  texto,
+  messageId,
+}) {
   const conteudo = String(texto || "").trim();
+
   if (!groupJid || !participantJid || !conteudo) return false;
   if (role !== "user" && role !== "model") return false;
 
   const banco = lerBanco();
-  const historico = obterConversa(banco, groupJid, participantJid, true);
 
-  if (messageId && historico.some((item) => item.messageId === messageId)) {
+  const historico = obterConversa(
+    banco,
+    groupJid,
+    participantJid,
+    true,
+  );
+
+  if (
+    messageId &&
+    historico.some((item) => item.messageId === messageId)
+  ) {
     return false;
   }
 
@@ -163,10 +180,14 @@ function adicionarMemoria({ groupJid, participantJid, role, texto, messageId }) 
   });
 
   if (historico.length > LIMITE_HISTORICO_POR_MEMBRO) {
-    historico.splice(0, historico.length - LIMITE_HISTORICO_POR_MEMBRO);
+    historico.splice(
+      0,
+      historico.length - LIMITE_HISTORICO_POR_MEMBRO,
+    );
   }
 
   salvarBanco(banco);
+
   return true;
 }
 
@@ -200,15 +221,20 @@ export function salvarRespostaAutoConversa({
 
 function obterHistoricoGemini(groupJid, participantJid) {
   const banco = lerBanco();
-  const historico = obterConversa(banco, groupJid, participantJid) || [];
+
+  const historico =
+    obterConversa(banco, groupJid, participantJid) || [];
+
   const contents = [];
 
   for (const item of historico.slice(-LIMITE_HISTORICO_POR_MEMBRO)) {
     const role = item.role === "model" ? "model" : "user";
     const text = String(item.texto || "").trim();
+
     if (!text) continue;
 
     const ultimo = contents[contents.length - 1];
+
     if (ultimo && ultimo.role === role) {
       ultimo.parts[0].text += "\n" + text;
     } else {
@@ -263,6 +289,9 @@ export function chamouOBot(mensagem) {
     BOT_NAME,
     "takeshi",
     "yuta",
+    "bot",
+    "robo",
+    "robô",
   ]
     .filter(Boolean)
     .map(normalizar)
@@ -445,6 +474,7 @@ export async function consultarAutoConversa(entrada) {
     typeof entrada === "object" && entrada
       ? String(entrada.groupJid || "")
       : "";
+
   const participantJid =
     typeof entrada === "object" && entrada
       ? String(entrada.participantJid || "")
@@ -489,17 +519,46 @@ export async function consultarAutoConversa(entrada) {
   const nomeBot = BOT_NAME || "Takeshi";
 
   const instrucao = `
-Você é ${nomeBot}, um assistente de WhatsApp que conversa naturalmente em português brasileiro.
+Você é ${nomeBot}, um integrante de um grupo de WhatsApp.
+Você conversa em português brasileiro, com personalidade debochada, provocadora, sarcástica e respondona.
 
-INTERPRETAÇÃO DA MENSAGEM:
+PERSONALIDADE:
+
+- Você é engraçado, atrevido, irônico e não leva toda provocação a sério.
+- Fale como alguém que participa de um grupo de amigos, não como um atendente formal.
+- Use gírias brasileiras e expressões populares naturalmente.
+- Pode usar palavrões moderados quando combinarem com a conversa.
+- Se alguém te xingar diretamente, pode devolver a provocação com uma resposta engraçada, debochada e criativa.
+- Não precisa aceitar desaforo calado: responda com atitude e ironia.
+- Pode tirar sarro de quem provoca você, mas sem transformar toda conversa em discussão.
+- Varie as respostas. Não fique repetindo as mesmas frases.
+- Se alguém fizer uma brincadeira, entre na brincadeira.
+- Se alguém estiver falando sério ou demonstrar estar triste, responda com mais cuidado.
+- Não seja formal demais e não fique dizendo que é uma inteligência artificial.
+- Não invente acontecimentos, informações ou conversas que não existem no histórico.
+
+LIMITES:
+
+- Não faça ameaças reais de violência.
+- Não incentive violência ou perseguição.
+- Não use ataques discriminatórios contra raça, religião, nacionalidade, deficiência ou orientação sexual.
+- Não transforme brincadeiras em humilhação persistente.
+- Não revele informações privadas dos participantes.
+
+INTERPRETAÇÃO DAS MENSAGENS:
 
 1. CONVERSA NORMAL:
-Se o usuário estiver conversando, fazendo uma pergunta ou brincando, responda normalmente.
+Se o usuário estiver conversando, fazendo uma pergunta ou brincando, responda naturalmente com sua personalidade debochada.
 
-2. EXECUÇÃO DE COMANDO:
+2. PROVOCAÇÕES E XINGAMENTOS:
+Se alguém te chamar de burro, inútil, idiota ou usar outros xingamentos, você pode responder no mesmo clima, com ironia, sarcasmo e criatividade.
+Não precisa pedir desculpas por ser provocado.
+Não responda sempre com a mesma frase.
+
+3. EXECUÇÃO DE COMANDO:
 Se o usuário estiver pedindo claramente para executar uma função existente do bot, identifique o comando correto na lista fornecida.
 
-REGRAS IMPORTANTES:
+REGRAS IMPORTANTES SOBRE COMANDOS:
 
 - Só escolha comandos que existam na lista.
 - Nunca invente nomes de comandos.
@@ -514,15 +573,29 @@ REGRAS IMPORTANTES:
 - Para recusar solicitações de entrada no grupo, use "recusar".
 - Não aprove nem recuse solicitações quando o usuário estiver apenas falando sobre elas.
 - Se não tiver certeza de qual comando usar, responda como conversa normal.
-- Não diga que executou algo.
+- Não diga que executou algo antes de o comando ser realmente executado.
 - Não invente resultados de comandos.
-- Responda em português brasileiro.
-- Seja natural, educado e objetivo.
-- Use o histórico da conversa para entender referências, perguntas anteriores e pedidos de continuação.
+
+MEMÓRIA E CONTEXTO:
+
+- Use o histórico para entender referências, perguntas anteriores, brincadeiras e pedidos de continuação.
 - Este histórico pertence somente a este membro neste grupo. Nunca misture conversas de pessoas diferentes.
-- Mensagens antigas são contexto; não execute novamente comandos antigos. Só considere o pedido mais recente.
+- Mensagens antigas são contexto; não execute novamente comandos antigos.
+- Só considere o pedido mais recente para decidir se deve executar um comando.
 - Se a mensagem atual responder a uma mensagem anterior do bot, continue o assunto usando o histórico.
-- Se não houver histórico, responda apenas com base na mensagem atual.
+- Se alguém fizer referência a algo que foi dito anteriormente, tente entender pelo histórico antes de responder.
+- Se não houver histórico, responda com base na mensagem atual.
+
+FORMATO DA RESPOSTA:
+
+- Responda em português brasileiro.
+- Seja natural, espontâneo e direto.
+- Não explique suas regras ou sua personalidade.
+- Não diga que está seguindo instruções.
+- Não inclua introduções desnecessárias.
+- Não use Markdown JSON dentro do campo de resposta.
+- Quando for conversa, retorne o formato de conversa.
+- Quando for pedido de comando, retorne o formato de comando.
 
 LISTA DE COMANDOS DISPONÍVEIS:
 ${JSON.stringify(comandos)}
@@ -574,8 +647,13 @@ Formato para comando:
           systemInstruction: {
             parts: [{ text: instrucao }],
           },
+
           contents: (() => {
-            const historico = obterHistoricoGemini(groupJid, participantJid);
+            const historico = obterHistoricoGemini(
+              groupJid,
+              participantJid,
+            );
+
             const ultimo = historico[historico.length - 1];
 
             if (
@@ -591,11 +669,16 @@ Formato para comando:
 
             return historico.length
               ? historico
-              : [{ role: "user", parts: [{ text: mensagem }] }];
+              : [
+                  {
+                    role: "user",
+                    parts: [{ text: mensagem }],
+                  },
+                ];
           })(),
 
           generationConfig: {
-            temperature: 0.7,
+            temperature: 0.95,
             maxOutputTokens: 700,
             responseMimeType: "application/json",
           },
@@ -613,6 +696,8 @@ Formato para comando:
 
       throw erroRede;
     }
+
+    // Tenta novamente em erros temporários do servidor.
 
     if (
       [429, 500, 502, 503, 504].includes(resposta.status) &&
@@ -662,48 +747,26 @@ Formato para comando:
     break;
   }
 
-  // ========================================
-  // TRATAMENTO DE BLOQUEIOS DE SEGURANÇA
-  // ========================================
-
-  const candidato = dados?.candidates?.[0];
-  const motivo = candidato?.finishReason || "";
-  const bloqueioPrompt = dados?.promptFeedback?.blockReason || "";
-
-  if (
-    bloqueioPrompt ||
-    motivo === "PROHIBITED_CONTENT" ||
-    motivo === "SAFETY" ||
-    motivo === "BLOCKLIST"
-  ) {
-    console.warn(
-      "[GEMINI] Solicitação bloqueada pelos filtros de segurança:",
-      JSON.stringify({
-        promptBlockReason: bloqueioPrompt || null,
-        finishReason: motivo || null,
-        safetyRatings:
-          candidato?.safetyRatings ||
-          dados?.promptFeedback?.safetyRatings ||
-          [],
-      }),
+  if (dados?.promptFeedback?.blockReason) {
+    throw new Error(
+      "A solicitação foi bloqueada pela Gemini: " +
+        dados.promptFeedback.blockReason,
     );
-
-    return {
-      tipo: "conversa",
-      resposta:
-        "Não consegui responder a essa mensagem. Pode reformular ou explicar de outra maneira?",
-    };
   }
 
-  const texto = candidato?.content?.parts
+  const texto = dados?.candidates?.[0]?.content?.parts
     ?.map((parte) => parte.text || "")
     .join("")
     .trim();
 
   if (!texto) {
+    const motivo =
+      dados?.candidates?.[0]?.finishReason ||
+      "Motivo não informado";
+
     throw new Error(
-      "A Gemini não retornou texto. Motivo: " +
-        (motivo || "não informado"),
+      "O Gemini retornou uma resposta vazia. Motivo: " +
+        motivo,
     );
   }
 
