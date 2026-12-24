@@ -1,3 +1,4 @@
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -474,9 +475,22 @@ export async function consultarAutoConversa(entrada) {
       ? String(entrada.contexto || "").trim()
       : "";
 
-  const mensagemComContexto = contexto
-    ? mensagem + "\n\n[CONTEXTO DA MENSAGEM ATUAL]\n" + contexto
+  const audio =
+    typeof entrada === "object" && entrada && entrada.audio &&
+    typeof entrada.audio.data === "string" && entrada.audio.data
+      ? {
+          data: entrada.audio.data,
+          mimeType: String(entrada.audio.mimeType || "audio/ogg"),
+        }
+      : null;
+
+  const textoBase = audio
+    ? "[ÁUDIO RECEBIDO] Ouça o áudio anexado, entenda o que a pessoa falou e responda diretamente ao conteúdo."
     : mensagem;
+
+  const mensagemComContexto = contexto
+    ? textoBase + "\n\n[CONTEXTO DA MENSAGEM ATUAL]\n" + contexto
+    : textoBase;
 
   const groupJid =
     typeof entrada === "object" && entrada
@@ -543,8 +557,12 @@ PERSONALIDADE E HUMOR:
 - Se alguém estiver falando sério, triste ou pedindo ajuda, deixe a zoeira de lado e responda com respeito.
 - Não diga que é uma inteligência artificial e não invente acontecimentos ou falas que não aparecem no histórico.
 
-INTERPRETAÇÃO DE MENÇÕES, RESPOSTAS E FIGURINHAS:
+INTERPRETAÇÃO DE MENÇÕES, RESPOSTAS, FIGURINHAS E ÁUDIOS:
 
+- Quando houver um áudio anexado à mensagem, escute e interprete o que a pessoa falou. Responda ao conteúdo do áudio como se ela tivesse escrito aquilo no grupo.
+- Entenda perguntas, pedidos, comentários, brincadeiras e emoções presentes na fala. Não exija que a pessoa marque o bot quando enviar áudio.
+- Não invente palavras que não conseguiu entender. Se o áudio estiver muito baixo, cortado ou incompreensível, diga naturalmente que não conseguiu entender e peça para enviar novamente.
+- Não diga que transcreveu o áudio se não tiver certeza do conteúdo.
 - O contexto pode informar quais pessoas foram marcadas com @ e qual mensagem foi citada.
 - Entenda que @ identifica uma pessoa mencionada. Não confunda automaticamente a pessoa marcada com quem enviou a mensagem.
 - Se a pessoa responder a uma mensagem sua, continue o assunto daquela mensagem citada.
@@ -686,6 +704,29 @@ Formato para comando:
               });
             }
 
+            if (audio) {
+              let ultimaMensagem = historico[historico.length - 1];
+
+              if (!ultimaMensagem || ultimaMensagem.role !== "user") {
+                ultimaMensagem = {
+                  role: "user",
+                  parts: [{ text: mensagemComContexto }],
+                };
+                historico.push(ultimaMensagem);
+              }
+
+              if (!Array.isArray(ultimaMensagem.parts)) {
+                ultimaMensagem.parts = [{ text: mensagemComContexto }];
+              }
+
+              ultimaMensagem.parts.push({
+                inlineData: {
+                  mimeType: audio.mimeType,
+                  data: audio.data,
+                },
+              });
+            }
+
             return historico.length
               ? historico
               : [
@@ -719,7 +760,7 @@ Formato para comando:
     // Tenta novamente em erros temporários do servidor.
 
     if (
-      [429, 500, 502, 503, 504].includes(resposta.status) &&
+      [500, 502, 503, 504].includes(resposta.status) &&
       tentativa < maxTentativas
     ) {
       await new Promise((resolve) => {
