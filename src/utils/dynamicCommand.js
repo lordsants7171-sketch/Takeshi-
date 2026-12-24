@@ -5,6 +5,8 @@
  */
 
 import { BOT_EMOJI, ONLY_GROUP_ID } from "../config.js";
+import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 
 import {
   DangerError,
@@ -222,6 +224,7 @@ function obterContextoInteracao(webMessage, socket, textoOriginal) {
     marcouBot,
     respondeuBot,
     temFigurinha,
+    temAudio,
     mencoes: [...mencoes],
     mensagemCitada,
     textoContexto: detalhes.join("\n"),
@@ -230,9 +233,18 @@ function obterContextoInteracao(webMessage, socket, textoOriginal) {
 
 function obterTextoParaAutoConversa(fullMessage, contexto) {
   const texto = String(fullMessage || "").trim();
-  if (texto) return texto;
+  if (texto && texto !== "#auto-command") return texto;
+  if (contexto?.temAudio) return "[A pessoa enviou um áudio]";
   if (contexto?.temFigurinha) return "[A pessoa enviou uma figurinha]";
   return "[A pessoa enviou uma mensagem de mídia]";
+}
+
+function obterAudioMessage(webMessage) {
+  let audio = null;
+  percorrerMensagem(webMessage?.message, (atual) => {
+    if (!audio && atual.audioMessage) audio = atual.audioMessage;
+  });
+  return audio;
 }
 
 // ========================================
@@ -747,7 +759,8 @@ export async function dynamicCommand(paramsHandler, startProcess) {
   }
 
   // Registra texto e mídias relevantes para que a IA tenha contexto.
-  const contextoInteracao = obterContextoInteracao(webMessage, socket, fullMessage);
+  const textoRecebido = fullMessage === "#auto-command" ? "" : fullMessage;
+  const contextoInteracao = obterContextoInteracao(webMessage, socket, textoRecebido);
   const mensagemAutoConversa = obterTextoParaAutoConversa(
     fullMessage,
     contextoInteracao,
@@ -819,6 +832,7 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
         (
+          contextoInteracao.temAudio ||
           chamouOBot(mensagemAutoConversa) ||
           contextoInteracao.marcouBot ||
           contextoInteracao.respondeuBot ||
@@ -830,10 +844,50 @@ export async function dynamicCommand(paramsHandler, startProcess) {
           const catalogo = await obterCatalogoComandos();
 
           const participante = userLid || webMessage?.key?.participant;
+          let audioParaGemini = null;
+
+          if (contextoInteracao.temAudio) {
+            if (typeof paramsHandler.downloadAudio !== "function") {
+              throw new Error("A função de baixar áudio não está disponível no carregamento do bot.");
+            }
+
+            const caminhoAudio = await paramsHandler.downloadAudio(
+              webMessage,
+              "takeshi_auto_audio_" + randomUUID(),
+            );
+
+            if (!caminhoAudio) {
+              throw new Error("Não foi possível baixar o áudio enviado no WhatsApp.");
+            }
+
+            try {
+              const bufferAudio = await fs.readFile(caminhoAudio);
+              if (!bufferAudio.length) {
+                throw new Error("O áudio baixado está vazio.");
+              }
+              if (bufferAudio.length > 20 * 1024 * 1024) {
+                throw new Error("O áudio é maior que 20 MB e não será enviado à Gemini.");
+              }
+
+              const audioMessage = obterAudioMessage(webMessage);
+              const mimeType = String(audioMessage?.mimetype || "audio/ogg")
+                .split(";")[0]
+                .trim()
+                .toLowerCase();
+
+              audioParaGemini = {
+                data: bufferAudio.toString("base64"),
+                mimeType: mimeType.startsWith("audio/") ? mimeType : "audio/ogg",
+              };
+            } finally {
+              await fs.unlink(caminhoAudio).catch(() => {});
+            }
+          }
 
           const resultado = await consultarAutoConversa({
             mensagem: mensagemAutoConversa,
             contexto: contextoInteracao.textoContexto,
+            audio: audioParaGemini,
             groupJid: remoteJid,
             participantJid: participante,
             comandos: catalogo
