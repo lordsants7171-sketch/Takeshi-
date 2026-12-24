@@ -90,48 +90,149 @@ function pediuPrefixo(texto) {
 // ========================================
 
 function respondeuMensagemDoBot(webMessage, socket) {
-  const idsBot = [
-    socket?.user?.id,
-    socket?.user?.lid,
-  ]
-    .filter(Boolean)
-    .map((jid) => String(jid).replace(/:\d+@/, "@"));
-
+  const idsBot = obterIdsBot(socket);
   if (!idsBot.length) return false;
 
-  const mensagem = webMessage?.message;
+  let respondeu = false;
+  percorrerMensagem(webMessage?.message, (atual) => {
+    const participante = normalizarJidAuto(atual.contextInfo?.participant);
+    if (participante && idsBot.includes(participante)) respondeu = true;
+  });
 
-  if (!mensagem) return false;
+  return respondeu;
+}
 
+// ========================================
+// CONTEXTO DE MENÇÕES, RESPOSTAS E FIGURINHAS
+// ========================================
+
+function normalizarJidAuto(jid) {
+  return String(jid || "").replace(/:\d+@/, "@").trim().toLowerCase();
+}
+
+function obterIdsBot(socket) {
+  return [
+    socket?.user?.id,
+    socket?.user?.lid,
+  ].filter(Boolean).map(normalizarJidAuto);
+}
+
+function percorrerMensagem(mensagem, callback) {
   const pendentes = [mensagem];
   const visitados = new Set();
 
   while (pendentes.length) {
     const atual = pendentes.pop();
-
-    if (!atual || typeof atual !== "object") continue;
-    if (visitados.has(atual)) continue;
-
+    if (!atual || typeof atual !== "object" || visitados.has(atual)) continue;
     visitados.add(atual);
+    callback(atual);
 
-    if (atual.contextInfo?.participant) {
-      const participante = String(
-        atual.contextInfo.participant,
-      ).replace(/:\d+@/, "@");
+    for (const [chave, valor] of Object.entries(atual)) {
+      if (chave === "contextInfo" || chave === "messageContextInfo") continue;
+      if (valor && typeof valor === "object") pendentes.push(valor);
+    }
+  }
+}
 
-      if (idsBot.includes(participante)) {
-        return true;
+function extrairTextoDeMensagem(mensagem) {
+  if (!mensagem || typeof mensagem !== "object") return "";
+  const partes = [];
+
+  percorrerMensagem(mensagem, (atual) => {
+    for (const chave of ["conversation", "text", "caption", "title"]) {
+      if (typeof atual[chave] === "string" && atual[chave].trim()) {
+        partes.push(atual[chave].trim());
       }
     }
+  });
 
-    for (const valor of Object.values(atual)) {
-      if (valor && typeof valor === "object") {
-        pendentes.push(valor);
+  return [...new Set(partes)].join(" ").slice(0, 2500);
+}
+
+function obterContextoInteracao(webMessage, socket, textoOriginal) {
+  const raiz = webMessage?.message || {};
+  const contextos = [];
+  const mencoes = new Set();
+  let mensagemCitada = "";
+  let participanteCitado = "";
+  let temFigurinha = false;
+  let temAudio = false;
+  let temImagem = false;
+  let temVideo = false;
+
+  percorrerMensagem(raiz, (atual) => {
+    if (atual.contextInfo && typeof atual.contextInfo === "object") {
+      contextos.push(atual.contextInfo);
+    }
+    if (atual.messageContextInfo && typeof atual.messageContextInfo === "object") {
+      contextos.push(atual.messageContextInfo);
+    }
+    if (atual.stickerMessage) temFigurinha = true;
+    if (atual.audioMessage) temAudio = true;
+    if (atual.imageMessage) temImagem = true;
+    if (atual.videoMessage) temVideo = true;
+  });
+
+  for (const contexto of contextos) {
+    const lista = contexto.mentionedJid || contexto.mentionedJids || [];
+    for (const jid of Array.isArray(lista) ? lista : []) {
+      if (jid) mencoes.add(String(jid));
+    }
+
+    if (!mensagemCitada && contexto.quotedMessage) {
+      mensagemCitada = extrairTextoDeMensagem(contexto.quotedMessage);
+      participanteCitado = String(contexto.participant || "");
+      if (!mensagemCitada) {
+        if (contexto.quotedMessage.stickerMessage) {
+          mensagemCitada = "[figurinha enviada anteriormente]";
+        } else if (contexto.quotedMessage.imageMessage) {
+          mensagemCitada = "[imagem enviada anteriormente]";
+        } else if (contexto.quotedMessage.videoMessage) {
+          mensagemCitada = "[vídeo enviado anteriormente]";
+        }
       }
     }
   }
 
-  return false;
+  const idsBot = obterIdsBot(socket);
+  const marcouBot = [...mencoes].some((jid) => idsBot.includes(normalizarJidAuto(jid)));
+  const respondeuBot = respondeuMensagemDoBot(webMessage, socket) ||
+    (participanteCitado && idsBot.includes(normalizarJidAuto(participanteCitado)));
+
+  const detalhes = [];
+  if (mensagemCitada) {
+    detalhes.push("Mensagem citada: " + mensagemCitada);
+  }
+  if (participanteCitado) {
+    detalhes.push("Autor da mensagem citada: " + participanteCitado);
+  }
+  if (mencoes.size) {
+    detalhes.push(
+      "Pessoas marcadas nesta mensagem: " +
+      [...mencoes].map((jid) => "@" + String(jid).split("@")[0]).join(", ")
+    );
+  }
+  if (temFigurinha) detalhes.push("A mensagem atual contém uma figurinha.");
+  if (temAudio) detalhes.push("A mensagem atual contém um áudio.");
+  if (temImagem) detalhes.push("A mensagem atual contém uma imagem.");
+  if (temVideo) detalhes.push("A mensagem atual contém um vídeo.");
+  if (textoOriginal) detalhes.push("Texto recebido: " + textoOriginal);
+
+  return {
+    marcouBot,
+    respondeuBot,
+    temFigurinha,
+    mencoes: [...mencoes],
+    mensagemCitada,
+    textoContexto: detalhes.join("\n"),
+  };
+}
+
+function obterTextoParaAutoConversa(fullMessage, contexto) {
+  const texto = String(fullMessage || "").trim();
+  if (texto) return texto;
+  if (contexto?.temFigurinha) return "[A pessoa enviou uma figurinha]";
+  return "[A pessoa enviou uma mensagem de mídia]";
 }
 
 // ========================================
@@ -645,7 +746,13 @@ export async function dynamicCommand(paramsHandler, startProcess) {
     }
   }
 
-  // Registra mensagens de texto para formar o contexto, mesmo sem menção ao bot.
+  // Registra texto e mídias relevantes para que a IA tenha contexto.
+  const contextoInteracao = obterContextoInteracao(webMessage, socket, fullMessage);
+  const mensagemAutoConversa = obterTextoParaAutoConversa(
+    fullMessage,
+    contextoInteracao,
+  );
+
   if (
     paramsHandler.isGroup &&
     isActiveAutoConversaGroup(remoteJid) &&
@@ -653,12 +760,12 @@ export async function dynamicCommand(paramsHandler, startProcess) {
   ) {
     const participante = userLid || webMessage?.key?.participant;
 
-    if (participante && fullMessage) {
+    if (participante && mensagemAutoConversa) {
       try {
         registrarMensagemAutoConversa({
           groupJid: remoteJid,
           participantJid: participante,
-          mensagem: fullMessage,
+          mensagem: mensagemAutoConversa,
           messageId: webMessage?.key?.id,
         });
       } catch (error) {
@@ -712,10 +819,11 @@ export async function dynamicCommand(paramsHandler, startProcess) {
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
         (
-          chamouOBot(fullMessage) ||
-          respondeuMensagemDoBot(webMessage, socket) ||
-          pediuLinkDoGrupo(fullMessage) ||
-          pediuDecisaoSolicitacao(fullMessage)
+          chamouOBot(mensagemAutoConversa) ||
+          contextoInteracao.marcouBot ||
+          contextoInteracao.respondeuBot ||
+          pediuLinkDoGrupo(mensagemAutoConversa) ||
+          pediuDecisaoSolicitacao(mensagemAutoConversa)
         )
       ) {
         try {
@@ -724,7 +832,8 @@ export async function dynamicCommand(paramsHandler, startProcess) {
           const participante = userLid || webMessage?.key?.participant;
 
           const resultado = await consultarAutoConversa({
-            mensagem: fullMessage,
+            mensagem: mensagemAutoConversa,
+            contexto: contextoInteracao.textoContexto,
             groupJid: remoteJid,
             participantJid: participante,
             comandos: catalogo
