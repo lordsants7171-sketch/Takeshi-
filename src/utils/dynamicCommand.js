@@ -104,6 +104,30 @@ function respondeuMensagemDoBot(webMessage, socket) {
   return respondeu;
 }
 
+// Só considera a figurinha uma resposta válida quando o contexto dela
+// aponta diretamente para uma mensagem enviada pelo próprio bot.
+function figurinhaRespondeuMensagemDoBot(webMessage, socket) {
+  const idsBot = obterIdsBot(socket);
+  if (!idsBot.length) return false;
+
+  let respondeu = false;
+
+  percorrerMensagem(webMessage?.message, (atual) => {
+    if (!atual.stickerMessage) return;
+
+    const participanteCitado = normalizarJidAuto(
+      atual.stickerMessage.contextInfo?.participant ||
+      atual.contextInfo?.participant,
+    );
+
+    if (participanteCitado && idsBot.includes(participanteCitado)) {
+      respondeu = true;
+    }
+  });
+
+  return respondeu;
+}
+
 // ========================================
 // CONTEXTO DE MENÇÕES, RESPOSTAS E FIGURINHAS
 // ========================================
@@ -200,6 +224,8 @@ function obterContextoInteracao(webMessage, socket, textoOriginal) {
   const marcouBot = [...mencoes].some((jid) => idsBot.includes(normalizarJidAuto(jid)));
   const respondeuBot = respondeuMensagemDoBot(webMessage, socket) ||
     (participanteCitado && idsBot.includes(normalizarJidAuto(participanteCitado)));
+  const figurinhaRespondeuBot = temFigurinha &&
+    figurinhaRespondeuMensagemDoBot(webMessage, socket);
 
   const detalhes = [];
   if (mensagemCitada) {
@@ -215,6 +241,7 @@ function obterContextoInteracao(webMessage, socket, textoOriginal) {
     );
   }
   if (temFigurinha) detalhes.push("A mensagem atual contém uma figurinha.");
+  if (figurinhaRespondeuBot) detalhes.push("A figurinha foi enviada como resposta direta a uma mensagem do bot.");
   if (temAudio) detalhes.push("A mensagem atual contém um áudio.");
   if (temImagem) detalhes.push("A mensagem atual contém uma imagem.");
   if (temVideo) detalhes.push("A mensagem atual contém um vídeo.");
@@ -223,6 +250,7 @@ function obterContextoInteracao(webMessage, socket, textoOriginal) {
   return {
     marcouBot,
     respondeuBot,
+    figurinhaRespondeuBot,
     temFigurinha,
     temAudio,
     mencoes: [...mencoes],
@@ -828,17 +856,25 @@ export async function dynamicCommand(paramsHandler, startProcess) {
       // AUTO-CONVERSA GEMINI
       // ========================================
 
+      // Áudios continuam acionando a IA automaticamente.
+      // Figurinha só aciona quando é uma resposta direta a uma mensagem do bot.
+      // Os demais gatilhos (menção, resposta em texto e pedidos específicos)
+      // continuam funcionando normalmente para mensagens que não são figurinhas.
+      const gatilhoAutoConversa = contextoInteracao.temAudio ||
+        (contextoInteracao.temFigurinha
+          ? contextoInteracao.figurinhaRespondeuBot
+          : (
+              chamouOBot(mensagemAutoConversa) ||
+              contextoInteracao.marcouBot ||
+              contextoInteracao.respondeuBot ||
+              pediuLinkDoGrupo(mensagemAutoConversa) ||
+              pediuDecisaoSolicitacao(mensagemAutoConversa)
+            ));
+
       if (
         paramsHandler.isGroup &&
         isActiveAutoConversaGroup(remoteJid) &&
-        (
-          contextoInteracao.temAudio ||
-          chamouOBot(mensagemAutoConversa) ||
-          contextoInteracao.marcouBot ||
-          contextoInteracao.respondeuBot ||
-          pediuLinkDoGrupo(mensagemAutoConversa) ||
-          pediuDecisaoSolicitacao(mensagemAutoConversa)
-        )
+        gatilhoAutoConversa
       ) {
         try {
           const catalogo = await obterCatalogoComandos();
