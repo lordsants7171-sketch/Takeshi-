@@ -117,6 +117,10 @@ export const CATS = {
       ["tubes", "Jogo Tubes"],
     ] },
   } },
+   familia: { nome: "FAMÍLIA", emoji: "👨‍👩‍👧‍👦", itens: [
+    ["familia", "Ver a sua família"], ["namorar", "Pedir em namoro"], ["casar", "Pedir em casamento"], ["adotar", "Adotar alguém"],
+    ["deserdar", "Deserdar um filho"], ["orfa", "Sair da família dos pais"], ["aceitar-pedido", "Aceitar um pedido"], ["recusar-pedido", "Recusar um pedido"],
+  ] },
   principal: { nome: "PRINCIPAL", emoji: "🚀", subs: {
     figurinhas: { nome: "🖼️ Figurinhas", itens: [
       ["sticker", "Criar figurinha"], ["stickeraudio", "Figurinha com áudio", "figsom", "fig"], ["attp", "Texto animado em figurinha"],
